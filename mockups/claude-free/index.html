@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="sv" data-season="S">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fåran · säsongen som en åker</title>
+<meta name="description" content="Fristående prototyp för Stardew Seed Planner. Räknar med motorerna i web/.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%232B1E26'/%3E%3Cpath d='M12 20V8M12 13c-6 1-7-3-7-6 5 0 7 2 7 6zm0-3c0-5 3-6 7-6 0 4-2 6-7 6z' fill='%23BFD96F' stroke='%23BFD96F' stroke-width='1.500'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/familjen-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <strong class="brand">Fåran</strong>
+  <nav aria-label="Vyer">
+    <a href="#akern" data-view="field">Åkern</a>
+    <a href="#matsacken" data-view="food">Matsäcken</a>
+  </nav>
+  <div class="when" id="when">
+    <div class="seg" role="group" aria-label="Säsong" id="seasons"></div>
+    <label class="pick"><span class="sr">Odlingsplats</span><select id="place"></select></label>
+  </div>
+  <label class="pick preset"><span class="sr">Ladda ett exempel</span><select id="preset"></select></label>
+</header>
+
+<noscript><p class="fatal">Prototypen behöver JavaScript.</p></noscript>
+<p class="fatal" id="fatal" hidden></p>
+
+<main id="field-view">
+  <section class="head">
+    <div class="answer" id="answer" aria-live="polite"></div>
+    <form class="have" id="have" aria-label="Ditt läge">
+      <div class="big-input"><label for="in-day" id="day-label">Dag</label>
+        <div><button type="button" data-step="day" data-by="-1" aria-label="En dag tidigare">−</button><input id="in-day" inputmode="numeric" autocomplete="off"><button type="button" data-step="day" data-by="1" aria-label="En dag senare">+</button></div></div>
+      <div class="big-input wide"><label for="in-capital">Guld</label>
+        <div><button type="button" data-step="capital" data-by="-1" aria-label="Mindre guld">−</button><input id="in-capital" inputmode="numeric" autocomplete="off" placeholder="fritt"><button type="button" data-step="capital" data-by="1" aria-label="Mer guld">+</button></div></div>
+      <div class="big-input"><label for="in-tiles">Rutor</label>
+        <div><button type="button" data-step="tiles" data-by="-1" aria-label="Färre rutor">−</button><input id="in-tiles" inputmode="numeric" autocomplete="off"><button type="button" data-step="tiles" data-by="1" aria-label="Fler rutor">+</button></div></div>
+      <button type="button" class="assumptions" id="open-setup" aria-expanded="false" aria-controls="setup"><span id="assumptions"></span><b>Ändra förutsättningar</b></button>
+    </form>
+  </section>
+
+  <section class="field" id="field" aria-label="Grödor på gemensam dagsaxel">
+    <div class="tools">
+      <div class="seg" role="group" aria-label="Rangordna efter" id="goals"></div>
+      <label class="pick goal-pick"><span class="sr">Rangordna efter</span><select id="goal-pick"></select></label>
+      <div class="seg" role="group" aria-label="Visa i fårorna" id="lens">
+        <button type="button" data-lens="plants">Växter</button><button type="button" data-lens="cash">Kassa</button>
+      </div>
+      <div class="seg" role="group" aria-label="Tidsaxel" id="span">
+        <button type="button" data-span="28">1<span class="wide-only"> säsong</span></button><button type="button" data-span="56">2</button><button type="button" data-span="112">4</button>
+      </div>
+      <input type="search" id="query" placeholder="Sök gröda" aria-label="Sök gröda" autocomplete="off">
+    </div>
+    <div class="ruler grid">
+      <span class="ruler-left">Gröda</span>
+      <div class="axis-track" id="axis">
+        <div id="ticks" aria-hidden="true"></div>
+        <button type="button" class="flag today" id="flag-day" role="slider" aria-label="Idag"><span></span></button>
+        <button type="button" class="flag goal" id="flag-goal" role="slider" aria-label="Måldag"><span></span></button>
+      </div>
+      <span class="ruler-right" id="result-label"></span>
+    </div>
+    <div id="compare"></div>
+    <div id="rows"></div>
+    <button type="button" class="more" id="more" hidden></button>
+    <div id="rest"></div>
+    <p class="fineprint">Beloppen kommer från samma kassabok som dagens planerare: garanterad skörd, inköp bara för pengar som redan kommit in. Vattning och restid räknas inte som arbete. Speldata 1.6 från Stardew Valley Wiki.</p>
+  </section>
+
+  <aside class="setup" id="setup" aria-label="Förutsättningar"></aside>
+</main>
+
+<main id="food-view" hidden></main>
+
+<section class="dock" id="dock" aria-label="Planen du följer" hidden></section>
+
+<script src="../../web/economy.js"></script>
+<script src="../../web/artisan.js"></script>
+<script src="../../web/ledger.js"></script>
+<script type="module" src="app/main.js"></script>
+</body>
+</html>
