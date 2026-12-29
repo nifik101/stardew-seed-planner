@@ -43,7 +43,7 @@ function calculate(c, group) {
   return Economy.calculate(c, calcOpts(group, 'base'));
 }
 function constraintLabel(value) {
-  return value === 'tiles' ? 'Rutor' : value === 'capital' ? 'Kapital' : value === 'desired' ? 'Önskat antal' : '—';
+  return value === 'tiles' ? 'Rutor' : value === 'capital' ? 'Kapital' : value === 'inventory' ? 'Frölager' : value === 'desired' ? 'Önskat antal' : '—';
 }
 const $ = id => document.getElementById(id);
 $('day').innerHTML = Array.from({length: 28}, (_, i) => '<option value="' + (i + 1) + '">' + (i + 1) + '</option>').join('');

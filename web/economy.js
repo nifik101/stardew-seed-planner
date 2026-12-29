@@ -636,7 +636,8 @@
     const budgetPlants = plantingViable ? suggested.plants : 0;
     const perHarvest = yieldPerHarvest(crop, outcome);
     const paidPrice = offer.costKind === 'purchase' ? offer.seed : null;
-    let remainingGift = offer.giftSeeds || 0;
+    const giftAtStart = offer.giftSeeds || 0;
+    let remainingGift = giftAtStart;
     const dates = [];
     let plantsPlanted = 0;
     let plantsActual = 0;
@@ -735,6 +736,15 @@
     const moneyLeft = capitalSnapshot == null
       ? null
       : (plantingViable && harvests ? capitalSnapshot - initialCost : capitalSnapshot);
+    let constraint = plantingViable ? suggested.constraint : null;
+    if (plantingViable && harvests > 0 && plantsPlanted < desired) {
+      if (plantsPlanted === suggested.plants && (suggested.constraint === 'tiles' || suggested.constraint === 'capital')) {
+        constraint = suggested.constraint;
+      } else if (giftAtStart > 0 && plantsPlanted <= giftAtStart) {
+        const seedLimited = paidPrice == null || plantsPlanted < budgetPlants;
+        if (seedLimited) constraint = 'inventory';
+      }
+    }
     return {
       ...crop,
       group, harvests, units, unitsGuaranteed, normalUnits, goldUnits, plants, desired, plantsPlanted: plantsPlanted || plants, quality, outcome,
@@ -742,7 +752,7 @@
       seed: costKind === 'free' ? 0 : offer.seed, shop: costKind === 'free' ? 'reward' : offer.shop, costKind, offerNote: [offer.offerNote, fert.note].filter(Boolean).join(' '),
       limitations: offer.limitations, action: crop.name,
       yieldUsed: perHarvest, growthDays: growthDays || crop.growth, location,
-      constraint: plantingViable ? suggested.constraint : null, moneyLeft, initialCost,
+      constraint, moneyLeft, initialCost,
       suggestedPlants: plantingViable ? suggested.plants : 0, ownedSeeds, capitalSnapshot,
       skipReason, qualityMode: mode, qualityEstimated: mode === 'auto',
       fertilizer: fert.id, fertilizerCost: fertCost

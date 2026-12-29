@@ -410,6 +410,7 @@ describe('review: revenue and limited inventory', () => {
       source: 'reward', capital: 4000, maxTiles: 20, qualityMode: 'normal'
     });
     assert.equal(r.plants, 15);
+    assert.equal(r.constraint, 'inventory');
     assert.equal(r.harvests, 1);
     assert.equal(r.units, 15);
     assert.equal(r.revenue, 525);
@@ -496,6 +497,15 @@ describe('review: strawberry inventory and Egg Festival', () => {
     assert.equal(r.cost, 0);
     assert.deepEqual(r.calendarDays, [9, 13, 17, 21, 25]);
     assert.equal(r.harvests, 5);
+  });
+
+  it('strawberry owned inventory limits constraint when desired exceeds stock', () => {
+    const r = calc('Strawberry', {
+      group: 'S', day: 1, period: 'season', plants: 20, desired: 20, quality: 0,
+      source: 'egg', freeSeedInventory: 15
+    });
+    assert.equal(r.plants, 15);
+    assert.equal(r.constraint, 'inventory');
   });
 });
 
