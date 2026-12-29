@@ -1,6 +1,17 @@
 # Projektplan
 
-**Aktuellt** · Fas 1, fas 2, fas 3 och fas 4 genomförda. T1–T8 har körbara tester. Plant- och skördekalkylen ligger i `web/economy.js`. Kassaflödet ligger i den DOM-fria modulen `web/ledger.js`, som är den enda kassan. Förädlingen ligger i `web/artisan.js` och exporterar händelser utan egen saldomotor. Granskningsfynd i PR #3 är rättade: delad maskinkö, begränsat gratis lager och jordgubbars tillgänglighet. Nästa steg är fas 5. Fas 5 återstår.
+**Aktuellt** · Fas 1, fas 2, fas 3 och fas 4 genomförda. T1–T8 har körbara tester. Plant- och skördekalkylen ligger i `web/economy.js`. Kassaflödet ligger i den DOM-fria modulen `web/ledger.js`, som är den enda kassan. Förädlingen ligger i `web/artisan.js` och exporterar händelser utan egen saldomotor. Granskningsfynd i PR #3 är rättade: delad maskinkö, begränsat gratis lager och jordgubbars tillgänglighet. Åtgärda säsongsgränsen nedan före fas 5. Fas 5 återstår.
+
+## Öppet inför merge av PR #3 – säsongsgräns vid valfri kalkylperiod
+
+Reproducerat på 44649f6. På Farm med Yam, höst dag 20, 56 dagar och återinvestering ger economy.js skörd dag 30 och ledger.js dag 30, 40, 50, 60 och 70. Alla är ogiltiga. I lastSeasonDay går horizonDays förbi säsongskontrollen.
+
+- Separera rapportens slut från grödans sista möjliga skördedag. Använd ett fast slutdatum för hela scenariot. Kontrollera varje sådd och återväxt mot faktisk säsong och justerad växttid. Utomhus måste grödan överleva varje passerat säsongsskifte. En mogen planta som inte skördats förloras också vid första otillåtna säsong.
+- Testa båda motorerna med och utan 56 dagars horisont. Yam utan bonus på hösten dag 18 ger skörd dag 28. Dag 19 och 20 ger ingen sådd, kostnad, skörd eller intäkt. Ingen omplantering efter sista möjliga skörd.
+- Testa Corn i flersäsongsläge. Sommar dag 20 ger första skörd höst dag 6. Höst dag 20 får inte ge vinterskörd. Bevara odling över säsongsgränser i Greenhouse och på Ginger Island.
+- Redan skördade varor får förädlas och betalas efter säsongen. Rapportera framtida betalningar separat från periodens kassaflöde.
+
+[Källa – Stardew Valley Wiki, Crops](https://stardewvalleywiki.com/Crops)
 
 **Mål** · Inför och under en säsong ska spelaren kunna jämföra realistiska alternativ, se när pengarna blir tillgängliga och bedöma arbetsinsatsen. Visa både enkel direktförsäljning och effekten av att förädla en del av skörden.
 
