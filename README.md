@@ -12,6 +12,12 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory web
 
 Öppna [Crops](http://127.0.0.1:8000/) och [Food & Energy](http://127.0.0.1:8000/food.html). Ingen byggprocess. Externa bilder kan kräva nätverk.
 
+## Tester
+
+```sh
+node --test tests/economy.test.js
+```
+
 ## Börja här
 
 - [Överlämning och startprompt](docs/HANDOFF.md)

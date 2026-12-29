@@ -1,6 +1,6 @@
 # Projektplan
 
-**Aktuellt** · V2 importerad. Nästa steg är fas 1. Samtliga faser nedan återstår.
+**Aktuellt** · Fas 1 genomförd. T1–T3 har körbara tester. Beräkningen ligger i `web/economy.js`, skild från DOM. Nästa steg är fas 2. Fas 2–5 återstår.
 
 **Mål** · Inför och under en säsong ska spelaren kunna jämföra realistiska alternativ, se när pengarna blir tillgängliga och bedöma arbetsinsatsen. Visa både enkel direktförsäljning och effekten av att förädla en del av skörden.
 
@@ -12,6 +12,8 @@ Ordningen och beräkningsprinciperna nedan är initiala tekniska förslag. Budge
 - Kontrollera första skörd, återväxt, omplantering, säsongsbyte, fasta och slumpmässiga extra enheter samt avrundning. Separera basutfall och förväntat utfall. Märk ej verifierade specialfall.
 - Definiera netto som intäkter minus kostnader, ROI som netto delat med totala utgifter, vinst per dag med synlig period. Visa streck vid odefinierad ROI. Skilj första skörd från hela perioden.
 - Klart när T1–T3 har körbara tester, felaktiga belopp är korrigerade eller tydligt avgränsade och båda vyerna fungerar.
+- **Status 2026-12-29** · Genomförd. `node --test tests/economy.test.js`: 26 tester, 0 fel. T1: Pierre 2 000 / netto 1 500 / ROI 75 %; Joja 2 500 / 1 000 / 40 %; båda väljer Pierre. T2: plantering dag 24 skördas dag 28, dag 25 ger ingen skörd. T3: Blueberry dag 14, 18, 22, 26, 12 bär, en frökostnad. Okänt pris ger streck, inte 0 g. Tabellen visar basutfall; detaljvyn visar förväntat utfall där extra skörd är verifierad. Egg Festival-jordgubbar planteras tidigast dag 13 om inte befintligt lager anges. Palsternackans startgåva är 15 frön. Crops och Food & Energy kontrollerade i webbläsare. Sites är oförändrad.
+- **Kvar efter fas 1** · Joja-medlemskap, år 2-lås, Pierre utanför säsong och Traveling Cart-priser är inte modellerade. Risets bevattning, Daily Luck, Fiber 4–7 som förväntat medel och solrosens extra frön är avgränsade. Food & Energy använder fortfarande den duplicerade originaltabellen för odlingskostnad. Befintligt jordgubbslager är ett kalkylflagga, inte ett UI-fält. Meadowlands Farm utan startgåva är inte modellerad.
 
 ## 2. Anpassa till spelaren
 
