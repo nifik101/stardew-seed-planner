@@ -402,3 +402,108 @@ describe('player profile defaults', () => {
     assert.equal(Economy.defaultProfile().plants, 10);
   });
 });
+
+describe('review: revenue and limited inventory', () => {
+  it('reward Parsnip season uses actual harvested plants for revenue, not desired 20', () => {
+    const r = calc('Parsnip', {
+      group: 'S', day: 1, period: 'season', plants: 20, desired: 20, quality: 0,
+      source: 'reward', capital: 4000, maxTiles: 20, qualityMode: 'normal'
+    });
+    assert.equal(r.plants, 15);
+    assert.equal(r.harvests, 1);
+    assert.equal(r.units, 15);
+    assert.equal(r.revenue, 525);
+    assert.equal(r.cost, 0);
+    assert.equal(r.cash, 525);
+  });
+
+  it('10 desired Parsnip with 15 free seeds gives two partial cycles and 525g total', () => {
+    const r = calc('Parsnip', {
+      group: 'S', day: 1, period: 'season', plants: 10, desired: 10, quality: 0,
+      source: 'reward', freeSeedInventory: 15, qualityMode: 'normal'
+    });
+    assert.equal(r.harvests, 2);
+    assert.equal(r.units, 15);
+    assert.equal(r.revenue, 525);
+    assert.equal(r.seedPurchases, 2);
+  });
+
+  it('fertilizer cost follows actually planted tiles, not desired count', () => {
+    const r = calc('Parsnip', {
+      group: 'S', day: 1, period: 'first', plants: 20, desired: 20, quality: 0,
+      source: 'reward', capital: 4000, maxTiles: 20,
+      fertilizer: 'basic', year: 1, day: 15
+    });
+    assert.equal(r.plants, 15);
+    assert.equal(r.fertilizerCost, 1500);
+  });
+});
+
+describe('review: zero capital and unharvestable crops', () => {
+  it('zero capital gives no planting, harvests or spend', () => {
+    const r = calc('Parsnip', {
+      group: 'S', day: 1, period: 'season', plants: 10, quality: 0, shops: ['pierre'], capital: 0
+    });
+    assert.equal(r.plants, 0);
+    assert.equal(r.harvests, 0);
+    assert.deepEqual(r.calendarDays, []);
+    assert.equal(r.cost, null);
+    assert.equal(r.initialCost, 0);
+    assert.equal(r.moneyLeft, 0);
+    assert.match(r.skipReason, /kapital/i);
+  });
+
+  it('unharvestable Parsnip day 25 does not reserve capital', () => {
+    const r = calc('Parsnip', {
+      group: 'S', day: 25, period: 'season', plants: 20, desired: 20, quality: 0, shops: ['pierre'],
+      capital: 4000, maxTiles: 20
+    });
+    assert.equal(r.plants, 0);
+    assert.equal(r.harvests, 0);
+    assert.equal(r.initialCost, 0);
+    assert.equal(r.moneyLeft, 4000);
+    assert.match(r.skipReason, /hinner inte/i);
+  });
+});
+
+describe('review: strawberry inventory and Egg Festival', () => {
+  it('after Spring 13 without owned seeds, Egg Festival purchase is not assumed', () => {
+    const r = calc('Strawberry', {group: 'S', day: 14, period: 'season', plants: 5, quality: 0, source: 'egg'});
+    assert.equal(r.harvests, 0);
+    assert.match(r.skipReason, /Egg Festival|frön|skörd/i);
+  });
+
+  it('owned strawberry seeds plant before day 13 without charging again', () => {
+    const r = calc('Strawberry', {
+      group: 'S', day: 1, period: 'season', plants: 15, quality: 0,
+      source: 'egg', freeSeedInventory: 15
+    });
+    assert.equal(r.plantDay, 1);
+    assert.equal(r.cost, 0);
+    assert.deepEqual(r.calendarDays, [9, 13, 17, 21, 25]);
+    assert.equal(r.harvests, 5);
+  });
+});
+
+describe('review: invariants', () => {
+  function assertInvariants(r) {
+    assert.ok(r.plants >= 0);
+    if (r.moneyLeft != null && r.capitalSnapshot != null) assert.ok(r.moneyLeft >= 0);
+    if (r.harvests === 0) assert.deepEqual(r.calendarDays, []);
+    if (r.plants === 0) assert.equal(r.harvests, 0);
+    if (r.initialCost === 0 && r.costKind === 'purchase' && r.harvests === 0) {
+      assert.equal(r.cost == null || r.cost === 0, true);
+    }
+  }
+
+  it('holds across representative crops', () => {
+    const cases = [
+      ['Parsnip', {group: 'S', day: 1, period: 'season', plants: 20, capital: 4000, maxTiles: 20, shops: ['pierre']}],
+      ['Parsnip', {group: 'S', day: 25, period: 'season', plants: 20, capital: 4000, shops: ['pierre']}],
+      ['Strawberry', {group: 'S', day: 1, period: 'season', plants: 15, source: 'egg'}]
+    ];
+    for (const [name, opts] of cases) {
+      assertInvariants(calc(name, {...opts, quality: 0}));
+    }
+  });
+});

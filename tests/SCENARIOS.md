@@ -7,7 +7,12 @@ T1–T4 körs med `node --test tests/economy.test.js`. T5–T8 är specifikation
 | T1 | 100 Parsnip, en skörd, 35 g/st, Pierre 20 g eller Joja 25 g | Pierre kostar 2 000, netto 1 500, ROI 75 %. Enbart Joja kostar 2 500, netto 1 000, ROI 40 %. Båda valda ger Pierre. |
 | T2 | Parsnip växer 4 dagar, plantering dag 24 respektive 25 | Skörd dag 28 respektive ingen skörd. Ingen automatisk plantering som inte hinner mogna. |
 | T3 | Blueberry dag 1, 13 dagar, återväxt 4 dagar, 3 bär per skörd | Dag 14, 18, 22, 26. Tolv bär per planta. En frökostnad. Okänd kostnad får inte behandlas som gratis. |
-| T4 | 4 000 g, frö 20 g, max 20 rutor, önskat 200 | Köp 20, kvar 3 600 g. Med 190 g blir det 9, kvar 10 g. Med önskat 5 och samma budget blir det 5. |
+| T4 | 4 000 g, frö 20 g, max 20 rutor, önskat 200 | Köp 20, kvar 3 600 g. Med 190 g blir det 9, kvar 10 g. Med önskat 5 och samma budget blir det 5. Gäller när plantering hinner skördas; oskördbara datum reserverar inte kapital. |
+| R1 | Parsnip reward, 20 önskade, 20 rutor, 4 000 g, säsong | 15 planterade, 525 g intäkt (15 × 35 g), begränsat startlager. |
+| R2 | Parsnip reward, 10 önskade, 15 gratis frön | Två partiella cykler, 525 g totalt. Gödsel kostar per faktiskt planterad ruta. |
+| R3 | Parsnip, Pierre, 0 g kapital | 0 plantor, 0 skördar, tydlig kapitalorsak, ute från rekommendationer. |
+| R4 | Parsnip dag 25, 4 000 g | 0 plantor, kvar 4 000 g, ingen skörd. |
+| R5 | Jordgubbe: Egg Festival, före/efter dag 13, eget lager | Framtida köp dag 13; efter dag 13 utan lager ingen köpantagelse; ägda frön debiteras inte. |
 | T5 | 2 000 g, 100 Parsnip, Pierre, direkt betalning, återinvestering på, vår dag 1 | Skörd dag 5, 9, 13, 17, 21, 25. Sex köp totalt. Utgifter 12 000, intäkter 21 000, netto 9 000, slutsaldo 11 000, ROI 75 %. Ingen ny sådd dag 25. |
 | T6 | Som T5 men leveranslåda och tom kassa efter första köp | Dag 5 finns ännu inga pengar att köpa för. Vid betalning dag 6 kan nästa sådd ske tidigast då. Med återinvestering av och inget reserverat kapital sker inget nytt köp. |
 | T7 | 20 skördade potatisar, 25 %, 40 %, 60 % eller antal 5, 8, 12 | Förädla 5, 8, 12 och sälj 15, 12, 8 råa. 0 % ger exakt råscenariot. 100 % ger ingen direkt råintäkt. |

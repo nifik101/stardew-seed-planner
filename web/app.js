@@ -32,8 +32,12 @@ function calcOpts(group, outcome) {
     source: state.source, outcome: outcome || 'base', capital: state.capital, maxTiles: state.maxTiles,
     year: state.year, farming: state.farming, farmingBuff: state.farmingBuff, foraging: state.foraging,
     profession5: state.profession5, profession10: state.profession10, professionForage10: state.professionForage10,
-    fertilizer: state.fertilizer, fertilizerOwned: state.fertilizerOwned, location: state.location, horizonDays: state.horizonDays
+    fertilizer: state.fertilizer, fertilizerOwned: state.fertilizerOwned, location: state.location, horizonDays: state.horizonDays,
+    seedInventory: state.seedInventory
   };
+}
+function showSeedInventoryField() {
+  return state.source === 'reward' || state.source === 'egg' || state.source === 'all';
 }
 function calculate(c, group) {
   return Economy.calculate(c, calcOpts(group, 'base'));
@@ -49,7 +53,7 @@ $('day').onchange = e => { state.day = +e.target.value; render() };
 $('period').onchange = e => { state.period = e.target.value; render() };
 $('query').oninput = e => { state.query = e.target.value.toLowerCase().trim(); render() };
 $('source').innerHTML = '<option value="all">Alla anskaffningsplatser</option>' + Object.entries(sourceDefs).map(([id, s]) => '<option value="' + id + '">' + s.label + '</option>').join('');
-$('source').onchange = e => { state.source = e.target.value; render() };
+$('source').onchange = e => { state.source = e.target.value; $('seed-inventory-field').hidden = !showSeedInventoryField(); render() };
 function updatePlants() { const n = Number($('plants').value); if (!Number.isFinite(n) || n < 1 || n > 1000000 || !Number.isInteger(n)) return; state.plants = n; render() }
 $('plants').addEventListener('input', updatePlants);
 $('plants').addEventListener('change', () => { $('plants').value = state.plants });
@@ -62,6 +66,7 @@ function optionalInt(id, key, min) {
 }
 $('capital').addEventListener('input', () => optionalInt('capital', 'capital', 0));
 $('tiles').addEventListener('input', () => optionalInt('tiles', 'maxTiles', 1));
+$('seed-inventory').addEventListener('input', () => optionalInt('seed-inventory', 'seedInventory', 0));
 $('horizon').addEventListener('input', () => optionalInt('horizon', 'horizonDays', 1));
 function setQuality(value) { if (value === '') return; let n = Number(value); if (!Number.isFinite(n) || n < 0 || n > 100 || !Number.isInteger(n)) return; state.quality = n; $('quality').value = n; $('quality-number').value = n; render() }
 $('quality').oninput = e => setQuality(e.target.value);
@@ -88,6 +93,8 @@ function syncControls() {
   $('plants').value = state.plants;
   $('capital').value = state.capital == null ? '' : state.capital;
   $('tiles').value = state.maxTiles == null ? '' : state.maxTiles;
+  $('seed-inventory').value = state.seedInventory == null ? '' : state.seedInventory;
+  $('seed-inventory-field').hidden = !showSeedInventoryField();
   $('horizon').value = state.horizonDays == null ? '' : state.horizonDays;
   $('quality-mode').value = state.qualityMode;
   $('quality').value = state.quality;
@@ -125,7 +132,7 @@ function valueCell(r, k) {
   if (k === 'harvests') return r.harvests;
   if (k === 'roi') return pct(r.roi);
   if (k === 'seed') return r.costKind === 'unknown' ? '—' : gold(r.seed);
-  if (k === 'plants') return fmt.format(r.plants);
+  if (k === 'plants') return fmt.format(r.plants) + (r.suggestedPlants > r.plants ? ' / ' + fmt.format(r.suggestedPlants) : '');
   if (k === 'constraint') return constraintLabel(r.constraint);
   if (k === 'moneyLeft') return gold(r.moneyLeft);
   if (k === 'growth') return r.growthDays ? (r.growthDays + ' d' + (r.regrow ? ' <span style="color:#816d4c">+' + r.regrow + ' d</span>' : '')) : '?';
@@ -165,7 +172,7 @@ function render() {
   $('count').textContent = new Set(all.map(r => r.name)).size + ' unika grödor';
   saveProfile();
   $('leaders').innerHTML = [['roi', 'HÖGST ROI', pct], ['cash', 'HÖGST CASH FLOW', gold], ['daily', 'HÖGST CASH FLOW / DAG', n => n == null ? '—' : gold(n) + '/d']].map(([key, title, formatter]) => {
-    let ranked = all.filter(r => r[key] != null).sort((a, b) => b[key] - a[key] || a.name.localeCompare(b.name)); let winner = ranked[0];
+    let ranked = all.filter(r => r[key] != null && r.harvests > 0 && r.plants > 0).sort((a, b) => b[key] - a[key] || a.name.localeCompare(b.name)); let winner = ranked[0];
     return '<article class="card"><small>' + title + '</small><h2>' + (winner ? winner.icon + ' ' + winner.name : '—') + '</h2><div class="metric">' + formatter(winner?.[key]) + '</div><p>' + (winner ? seasonIcons[winner.group] + ' ' + seasonNames[winner.group] + ' · ' + winner.harvests + ' skördar' : 'Inget tillgängligt resultat') + '</p></article>'
   }).join('');
 }
@@ -175,8 +182,11 @@ $('tables').onclick = e => {
     let r = lastRows.find(x => x.name === btn.dataset.name && x.group === btn.dataset.season); if (!r) return;
     const expected = Economy.calculate(crops.find(c => c.name === r.name), calcOpts(r.group, 'expected'));
     const expectedText = expected.units === r.unitsGuaranteed ? 'samma som basutfallet' : fmt.format(expected.units) + ' produkter, uppskattat';
-    $('detail-body').innerHTML = '<h2>' + r.icon + ' ' + r.name + '</h2><p>' + seasonNames[r.group] + ' · planteringsdag ' + (r.plantDay || state.day) + '</p><dl>' + [['Normal Price', gold(r.normal)], ['Gold Price (originalkälla)', gold(r.gold)], ['Gold Price (spel)', gold(r.goldGame)], ['Vald butik', shopLabel(r)], ['Fröpris', r.costKind === 'unknown' ? '—' : gold(r.seed)], ['Kostnadstyp', r.costKind === 'purchase' ? 'Köpta frön' : r.costKind === 'free' ? 'Gratis lager' : 'Okänt pris'], ['Önskat antal', fmt.format(r.desired || state.plants)], ['Faktiskt antal', fmt.format(r.plants)], ['Bindande begränsning', constraintLabel(r.constraint)], ['Första köpet', gold(r.initialCost)], ['Pengar kvar', gold(r.moneyLeft)], ['Växtdagar', r.growthDays || r.growth], ['Antal produkter per planta och skörd', r.yieldCount], ['Skördetillfällen per planta', r.harvests], ['Basutfall, garanterat', fmt.format(r.unitsGuaranteed)], ['Förväntat utfall', expectedText], ['Normal kvalitet', fmt.format(r.normalUnits)], ['Gold kvalitet', fmt.format(r.goldUnits)], ['Totala intäkter', gold(r.revenue)], ['Totala kostnader', gold(r.cost)], ['Cash Flow', gold(r.cash)], ['ROI', pct(r.roi)], ['Cash Flow / day', r.daily == null ? '—' : gold(r.daily) + '/d'], ['Beräknade dagar', r.horizon]].map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('') + '</dl><p>' + (r.harvests ? 'Skördar på dag ' + (r.calendarDays || r.dates.map(n => (r.plantDay || state.day) + n)).map(d => d > 28 ? ((d - 1) % 28 + 1) + ' (+' + Math.floor((d - 1) / 28) + ' säs.)' : d).join(', ') + '.' : (r.skipReason || 'Ingen definierad skörd under vald period.')) + '</p>' + (r.qualityEstimated ? '<p>Automatisk kvalitet är ett förväntat medelvärde, inte en garanterad drop.</p>' : '') + (r.name === 'Cactus Fruit' ? '<p>Endast under skyddade odlingsförhållanden.</p>' : r.name === 'Qi Fruit' ? '<p>Kräver ett särskilt uppdrag.</p>' : '') + (r.offerNote ? '<p>' + r.offerNote + '</p>' : '') + '<h3>Anskaffningsplatser</h3><div class="source-list">' + r.sources.map(s => '<span class="source-tag">' + sourceDefs[s].label + '</span>').join('') + '</div>' + (r.sourceNote ? '<p>' + r.sourceNote + '</p>' : '') + '<p><small>Tabellen visar garanterat basutfall. Extra slumpskörd ingår bara i det förväntade utfallet. Okänt pris räknas inte som gratis. Pengar kvar gäller första köpet.</small></p><p><a target="_blank" rel="noopener" href="https://stardewvalleywiki.com/' + encodeURIComponent(r.seedWiki) + '">Fröets källor på Wiki</a> · <a target="_blank" rel="noopener" href="https://stardewvalleywiki.com/' + encodeURIComponent(r.name.replaceAll(' ', '_')) + '">Grödan på Wiki</a></p>';
-    $('detail').showModal()
+    const ownedText = r.ownedSeeds ? fmt.format(r.ownedSeeds) + ' frön i lager' : '—';
+    const suggestedText = r.suggestedPlants > r.plants ? fmt.format(r.suggestedPlants) + ' (ej alla hinner/planeras)' : fmt.format(r.suggestedPlants || r.plants);
+    $('detail-body').innerHTML = '<h2 id="detail-title">' + r.icon + ' ' + r.name + '</h2><p>' + seasonNames[r.group] + ' · planteringsdag ' + (r.plantDay || state.day) + '</p><dl>' + [['Normal Price', gold(r.normal)], ['Gold Price (originalkälla)', gold(r.gold)], ['Gold Price (spel)', gold(r.goldGame)], ['Vald butik', shopLabel(r)], ['Fröpris', r.costKind === 'unknown' ? '—' : gold(r.seed)], ['Kostnadstyp', r.costKind === 'purchase' ? 'Köpta frön' : r.costKind === 'free' ? 'Gratis lager' : 'Okänt pris'], ['Befintligt frölager', ownedText], ['Önskat antal', fmt.format(r.desired || state.plants)], ['Föreslaget antal', suggestedText], ['Faktiskt planterat', fmt.format(r.plants)], ['Bindande begränsning', constraintLabel(r.constraint)], ['Första köpet', gold(r.initialCost)], ['Pengar kvar', gold(r.moneyLeft)], ['Växtdagar', r.growthDays || r.growth], ['Antal produkter per planta och skörd', r.yieldCount], ['Skördetillfällen per planta', r.harvests], ['Basutfall, garanterat', fmt.format(r.unitsGuaranteed)], ['Förväntat utfall', expectedText], ['Normal kvalitet', fmt.format(r.normalUnits)], ['Gold kvalitet', fmt.format(r.goldUnits)], ['Totala intäkter', gold(r.revenue)], ['Totala kostnader', gold(r.cost)], ['Cash Flow', gold(r.cash)], ['ROI', pct(r.roi)], ['Cash Flow / day', r.daily == null ? '—' : gold(r.daily) + '/d'], ['Beräknade dagar', r.horizon]].map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('') + '</dl><p>' + (r.harvests ? 'Skördar på dag ' + (r.calendarDays || r.dates.map(n => (r.plantDay || state.day) + n)).map(d => d > 28 ? ((d - 1) % 28 + 1) + ' (+' + Math.floor((d - 1) / 28) + ' säs.)' : d).join(', ') + '.' : (r.skipReason || 'Ingen definierad skörd under vald period.')) + '</p>' + (r.qualityEstimated ? '<p>Automatisk kvalitet är ett förväntat medelvärde, inte en garanterad drop.</p>' : '') + (r.name === 'Cactus Fruit' ? '<p>Endast under skyddade odlingsförhållanden.</p>' : r.name === 'Qi Fruit' ? '<p>Kräver ett särskilt uppdrag.</p>' : '') + (r.offerNote ? '<p>' + r.offerNote + '</p>' : '') + '<h3>Anskaffningsplatser</h3><div class="source-list">' + r.sources.map(s => '<span class="source-tag">' + sourceDefs[s].label + '</span>').join('') + '</div>' + (r.sourceNote ? '<p>' + r.sourceNote + '</p>' : '') + '<p><small>Tabellen visar garanterat basutfall. Extra slumpskörd ingår bara i det förväntade utfallet. Okänt pris räknas inte som gratis. Pengar kvar gäller första köpet bland körbara plantor.</small></p><p><a target="_blank" rel="noopener" href="https://stardewvalleywiki.com/' + encodeURIComponent(r.seedWiki) + '">Fröets källor på Wiki</a> · <a target="_blank" rel="noopener" href="https://stardewvalleywiki.com/' + encodeURIComponent(r.name.replaceAll(' ', '_')) + '">Grödan på Wiki</a></p>';
+    $('detail').setAttribute('aria-labelledby', 'detail-title');
+    $('detail').showModal();
   }
 };
 $('close').onclick = () => $('detail').close();
