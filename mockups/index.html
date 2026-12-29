@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Fas 5A · jämför B1, B2 och B3</title>
+  <style>
+    @font-face { font-family: "Figtree"; src: url("fonts/figtree-latin.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }
+    @font-face { font-family: "Press Start 2P"; src: url("fonts/PressStart2P-Regular.ttf") format("truetype"); font-display: swap; }
+    :root { --ink:#3a2818; --paper:#f3e2bb; --wood:#7a4a28; --leaf:#3d6a38; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.45 Figtree, sans-serif; color: var(--ink); background: #efe0b8; }
+    header { padding: 16px 18px 12px; background: #fff6de; border-bottom: 3px solid var(--wood); }
+    h1 { margin: 0; font: 400 13px/1.45 "Press Start 2P", monospace; }
+    p { margin: 8px 0 0; max-width: 70ch; }
+    .switch { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .switch button, .switch a {
+      min-height: 42px; padding: 0 14px; border: 2px solid var(--wood); background: #ffe3a6;
+      color: inherit; text-decoration: none; display: inline-flex; align-items: center; font-weight: 750;
+    }
+    .switch button[aria-pressed="true"] { background: var(--leaf); color: #f7ffe9; border-color: #2d542c; }
+    iframe { display: block; width: 100%; height: calc(100vh - 168px); border: 0; background: var(--paper); }
+    :focus-visible { outline: 3px solid #245f86; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Fas 5A · layoutförslag</h1>
+    <p>Samma scenario i alla tre: vår dag 1–28, 5 000 g, 15 rutor, 15 plantor, Pierre, normal kvalitet, direktbetalning, återinvestering och en Preserves Jar. Produktionsappen är orörd.</p>
+    <div class="switch" role="tablist" aria-label="Välj mockup">
+      <button type="button" role="tab" data-layout="b1" aria-pressed="true">B1 · fullbred tabell</button>
+      <button type="button" role="tab" data-layout="b2" aria-pressed="false">B2 · tre kolumner</button>
+      <button type="button" role="tab" data-layout="b3" aria-pressed="false">B3 · tabell och tidslinje</button>
+      <a id="open-direct" href="b1.html">Öppna vald mockup separat</a>
+    </div>
+  </header>
+  <iframe id="preview" title="Vald mockup" src="b1.html"></iframe>
+  <script>
+    const frame = document.getElementById('preview');
+    const link = document.getElementById('open-direct');
+    const buttons = [...document.querySelectorAll('[data-layout]')];
+    function show(id) {
+      frame.src = id + '.html';
+      link.href = id + '.html';
+      buttons.forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.layout === id)));
+      history.replaceState(null, '', '?layout=' + id);
+    }
+    buttons.forEach((btn) => btn.addEventListener('click', () => show(btn.dataset.layout)));
+    const start = new URLSearchParams(location.search).get('layout');
+    if (start === 'b2' || start === 'b3' || start === 'b1') show(start);
+    document.addEventListener('keydown', (e) => {
+      if (e.target.closest('input, textarea')) return;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        const order = ['b1', 'b2', 'b3'];
+        const current = buttons.find((b) => b.getAttribute('aria-pressed') === 'true').dataset.layout;
+        const next = order[(order.indexOf(current) + (e.key === 'ArrowRight' ? 1 : 2)) % 3];
+        show(next);
+      }
+    });
+  </script>
+</body>
+</html>

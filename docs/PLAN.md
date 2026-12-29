@@ -1,6 +1,6 @@
 # Projektplan
 
-**Aktuellt** · Fas 1, fas 2, fas 3 och fas 4 genomförda. T1–T8 har körbara tester. Plant- och skördekalkylen ligger i `web/economy.js`. Kassaflödet ligger i den DOM-fria modulen `web/ledger.js`, som är den enda kassan. Förädlingen ligger i `web/artisan.js` och exporterar händelser utan egen saldomotor. Granskningsfynd i PR #3 är rättade: delad maskinkö, begränsat gratis lager och jordgubbars tillgänglighet. Säsongsgränsen vid valfri kalkylperiod är rättad i båda motorerna. Designriktning B med inslag från A och C är beslutad. Nästa steg är [5A – mockups av Crops](DESIGN.md). Visa periodens kassaflöde separat från prognosen för vinst och ROI. Kontrollera i webbläsaren att 15 Potato, 5 000 g, vår dag 1, 100 % förädling, en Preserves Jar och direktbetalning ger −900 g under våren och 9 600 g i slutvinst med nuvarande tvådagarsmodell.
+**Aktuellt** · Fas 1, fas 2, fas 3 och fas 4 genomförda. T1–T8 har körbara tester. Plant- och skördekalkylen ligger i `web/economy.js`. Kassaflödet ligger i den DOM-fria modulen `web/ledger.js`, som är den enda kassan. Förädlingen ligger i `web/artisan.js` och exporterar händelser utan egen saldomotor. Granskningsfynd i PR #3 är rättade: delad maskinkö, begränsat gratis lager och jordgubbars tillgänglighet. Säsongsgränsen vid valfri kalkylperiod är rättad i båda motorerna. Designriktning B med inslag från A och C är beslutad. 5A-mockups ligger i `mockups/`. Nästa steg är layoutval innan 5B. Produktionsappen och Sites är oförändrade.
 
 ## Säsongsgräns vid valfri kalkylperiod
 
@@ -53,6 +53,8 @@ Ordningen och beräkningsprinciperna nedan är initiala tekniska förslag. Budge
 ## 5. Design och användarupplevelse
 
 Följ [designplanen och uppdraget för Cursor](DESIGN.md). Granska mockups före implementation.
+
+- **Status 2026-12-29** · 5A levererad som tre klickbara Crops-mockups och en gemensam förhandsvisning i `mockups/`. Samma scenario i alla tre: vår dag 1–28, 5 000 g, 15 rutor, 15 plantor, Pierre, normal kvalitet, direktbetalning, återinvestering och en Preserves Jar. Potato vid 100 % förädling visar −900 g under våren, 4 100 g dag 28, 10 500 g senare och 9 600 g i slutvinst. `web/`, motorerna och Sites är oförändrade. 5B är inte påbörjad. Nästa steg är att välja layout.
 
 - Utgå från Stardew Profits visuella känsla. Landskapsbakgrund, pixeltypografi i rubriker, träpaneler och grödikoner med klarlagda rättigheter. Prioritera läsbara siffror, kontrast och tydliga markeringar även utan färg.
 - Behåll sorterbar tabell. Komplettera med jämförande staplar och vald grödas detaljvy. Visa tydligt högst nettovinst, högst ROI och snabbast återbetalning. Göm avancerade inställningar tills de behövs.
