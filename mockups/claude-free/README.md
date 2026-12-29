@@ -49,13 +49,13 @@ Belopp är uppskattningar enligt motorernas antaganden. Slumpmässig extra skör
 
 - Tid, kassa och yta syns i samma bild.
 - Det går att fråga "vad har jag råd med dag 13?" utan att öppna något.
-- Samma struktur fungerar från ultrawide till mobil.
+- Samma struktur fungerar från ultrawide till ett litet fönster bredvid spelet.
 
 ## Avvägningar
 
 - Tidslinjen är tätare än en vanlig rankad lista och tar en stund att lära sig läsa.
 - "Önskat antal" och "max rutor" är sammanslagna till ett värde, Rutor.
-- På mobil visas färre plantor och dagsiffror än på dator.
+- I ett litet fönster visas färre plantor och dagsiffror än i ett stort.
 - Den starka bakgrundsfärgen byts med säsongen. Det ger tydlig orientering men är ett medvetet djärvt val.
 
 ## Kända begränsningar
@@ -66,7 +66,7 @@ Belopp är uppskattningar enligt motorernas antaganden. Slumpmässig extra skör
 - Hyper Speed-Gro saknar pris och räknas som gödsel du redan har.
 - Motorn stoppar inte frön som först säljs år 2. Prototypen lägger dem under "Går inte nu".
 - Grödor med okänt fröpris visas separat och rankas inte.
-- Prototypen är inte testad på en fysisk iPhone eller i Safari.
+- Prototypen är gjord för dator. Mobil ingår inte, och Safari är inte testat.
 
 ## Filer
 
