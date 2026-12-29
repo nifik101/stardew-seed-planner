@@ -183,8 +183,11 @@
     Artichoke: 'Pierre och Night Market från år 2.',
     'Unmilled Rice': 'Pierre från år 2.',
     night: 'Night Market Winter 15–17, samma guldpris som Pierre.',
-    ParsnipReward: 'Startgåva, begränsat lager. Inte ett obegränsat gratisutbud.'
+    ParsnipReward: 'Startgåva, högst 15 frön. Inte ett obegränsat gratisutbud.'
   };
+
+  const STARTING_PARSNIP_SEEDS = 15;
+  const STRAWBERRY_EGG_DAY = 13;
 
   const crops = raw.map(([name, seasons, growth, regrow, seed, normal, feature, icon, yieldCount = 1]) => ({
     name, seasons, growth, regrow, seed, normal,
@@ -218,9 +221,9 @@
     const shops = markedShops(opts);
     const notes = [];
     if (offerLimits[crop.name]) notes.push(offerLimits[crop.name]);
-    if (source === 'reward' && crop.name === 'Parsnip') {
-      return {costKind: 'free', seed: 0, shop: 'reward', offerNote: offerLimits.ParsnipReward, limitations: notes};
-    }
+    const giftSeeds = crop.name === 'Parsnip' && source === 'reward'
+      ? (opts.freeSeedInventory == null ? STARTING_PARSNIP_SEEDS : opts.freeSeedInventory)
+      : 0;
     let best = null;
     for (const shop of shops) {
       const price = crop.offers[shop];
@@ -230,9 +233,14 @@
     if (best) {
       if (best.shop === 'night') notes.push(offerLimits.night);
       if (crop.name === 'Sunflower' && best.shop === 'joja') notes.push('JojaMart utan medlemskap.');
+      if (giftSeeds) notes.push(offerLimits.ParsnipReward);
+      best.giftSeeds = giftSeeds;
       best.offerNote = notes.filter(Boolean).join(' ');
       best.limitations = notes;
       return best;
+    }
+    if (giftSeeds) {
+      return {costKind: 'free', seed: 0, shop: 'reward', giftSeeds, offerNote: offerLimits.ParsnipReward, limitations: notes};
     }
     if (source === 'cart' || (source === 'all' && crop.sources.includes('cart'))) {
       notes.push('Traveling Cart har rörligt pris och lager.');
@@ -294,19 +302,62 @@
     const quality = opts.quality == null ? 0 : opts.quality;
     const outcome = opts.outcome || 'base';
     const offer = selectSeedOffer(crop, opts);
-    const dates = harvestOffsets(crop, group, day, period);
-    const harvests = dates.length;
-    const calendarDays = dates.map((t) => day + t);
+    const plantDay = crop.name === 'Strawberry' && offer.shop === 'egg' && !opts.existingInventory
+      ? Math.max(day, STRAWBERRY_EGG_DAY)
+      : day;
+    const planned = harvestOffsets(crop, group, plantDay, period);
     const perHarvest = yieldPerHarvest(crop, outcome);
-    const unitsGuaranteed = harvests * crop.yieldCount * plants;
-    const units = harvests * perHarvest * plants;
+    const paidPrice = offer.costKind === 'purchase' ? offer.seed : null;
+    let remainingGift = offer.giftSeeds || 0;
+    const dates = [];
+    let plantsPlanted = 0;
+    let unitsGuaranteed = 0;
+    let units = 0;
+    let costTotal = 0;
+    let seedPurchases = 0;
+    let usedPaid = false;
+    let usedFree = false;
+    const cycles = crop.regrow ? (planned.length ? 1 : 0) : planned.length;
+    for (let i = 0; i < cycles; i++) {
+      let plantedNow = plants;
+      let paidNow = 0;
+      if (remainingGift >= plantedNow) {
+        remainingGift -= plantedNow;
+        usedFree = true;
+      } else if (paidPrice != null) {
+        paidNow = plantedNow - remainingGift;
+        if (remainingGift) usedFree = true;
+        remainingGift = 0;
+        usedPaid = true;
+      } else if (offer.costKind === 'unknown') {
+        plantedNow = plants;
+      } else if (remainingGift > 0) {
+        plantedNow = remainingGift;
+        remainingGift = 0;
+        usedFree = true;
+      } else {
+        break;
+      }
+      if (!crop.regrow) dates.push(planned[i]);
+      else planned.forEach((t) => dates.push(t));
+      if (i === 0) plantsPlanted = plantedNow;
+      const harvestCount = crop.regrow ? planned.length : 1;
+      unitsGuaranteed += harvestCount * crop.yieldCount * plantedNow;
+      units += harvestCount * perHarvest * plantedNow;
+      costTotal += paidNow * paidPrice;
+      seedPurchases += 1;
+    }
+    const harvests = dates.length;
+    const calendarDays = dates.map((t) => plantDay + t);
     const goldUnits = crop.goldGame == null ? 0 : units * (quality / 100);
     const normalUnits = units - goldUnits;
     const revenue = harvests ? normalUnits * crop.normal + goldUnits * (crop.goldGame == null ? crop.normal : crop.goldGame) : null;
-    const seedPurchases = harvests ? (crop.regrow ? 1 : harvests) : 0;
     let cost = null;
-    if (harvests && offer.costKind === 'purchase') cost = offer.seed * seedPurchases * plants;
-    if (harvests && offer.costKind === 'free') cost = 0;
+    let costKind = offer.costKind;
+    if (harvests && offer.costKind === 'unknown') cost = null;
+    else if (harvests) cost = costTotal;
+    if (harvests && usedFree && !usedPaid) costKind = 'free';
+    else if (harvests && usedPaid) costKind = 'purchase';
     const cash = revenue == null || cost == null ? null : revenue - cost;
     const roi = cost > 0 && cash != null ? cash / cost * 100 : null;
     let horizon;
@@ -316,9 +367,9 @@
     const daily = cash == null ? null : cash / horizon;
     return {
       ...crop,
-      group, harvests, units, unitsGuaranteed, normalUnits, goldUnits, plants, quality, outcome,
-      cost, revenue, cash, roi, daily, horizon, dates, calendarDays, seedPurchases,
-      seed: offer.seed, shop: offer.shop, costKind: offer.costKind, offerNote: offer.offerNote,
+      group, harvests, units, unitsGuaranteed, normalUnits, goldUnits, plants, plantsPlanted: plantsPlanted || plants, quality, outcome,
+      cost, revenue, cash, roi, daily, horizon, dates, calendarDays, seedPurchases, plantDay,
+      seed: costKind === 'free' ? 0 : offer.seed, shop: costKind === 'free' ? 'reward' : offer.shop, costKind, offerNote: offer.offerNote,
       limitations: offer.limitations, action: crop.name,
       yieldUsed: perHarvest
     };

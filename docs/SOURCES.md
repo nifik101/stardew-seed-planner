@@ -23,7 +23,8 @@ Spelversion 1.6. Kalkylen ligger i `web/economy.js`. Inga värden är gissade; o
 | Joja-priser och sortiment | https://stardewvalleywiki.com/JojaMart | Utan medlemskap. Sunflower 125 g |
 | Oasis | https://stardewvalleywiki.com/Oasis | Rhubarb 100, Starfruit 400, Beet 20, Cactus Seeds 150 |
 | Night Market = Pierre-pris | https://stardewvalleywiki.com/Night_Market | Winter 15–17 |
-| Strawberry Egg Festival 100 g | https://stardewvalleywiki.com/Strawberry_Seeds | Desert Festival är ägg, inte guld |
+| Strawberry Egg Festival 100 g, Spring 13 | https://stardewvalleywiki.com/Egg_Festival | Köp före dag 13 kräver befintligt lager. Desert Festival är ägg, inte guld |
+| Parsnip startgåva 15 frön | https://stardewvalleywiki.com/Parsnip_Seeds | Gäller inte Meadowlands Farm. Senare sådd kräver köpt källa |
 | Växtdagar exklusive planteringsdag, säsong 28 dagar | https://stardewvalleywiki.com/Crops | Vattning samma dag som plantering |
 | Ancient Fruit 28 dagar, första skörd nästa säsong dag 1 | https://stardewvalleywiki.com/Ancient_Fruit | Kostnad okänd, inte 0 g |
 | Blueberry 13+4, 3 bär, 2 % extra | https://stardewvalleywiki.com/Blueberry | Basutfall 3 |

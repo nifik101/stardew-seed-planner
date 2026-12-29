@@ -199,3 +199,54 @@ describe('limitations', () => {
     assert.match(r.offerNote, /Egg Festival|dag 13/i);
   });
 });
+
+describe('Strawberry Egg Festival availability', () => {
+  it('Egg Festival purchase from Spring 1 plants on day 13', () => {
+    const r = calc('Strawberry', {group: 'S', day: 1, period: 'season', plants: 15, quality: 0, source: 'egg'});
+    assert.equal(r.plantDay, 13);
+    assert.deepEqual(r.calendarDays, [21, 25]);
+    assert.equal(r.harvests, 2);
+    assert.equal(r.cost, 1500);
+    assert.equal(r.cash, 2100);
+    assert.equal(r.roi, 140);
+    assert.equal(r.revenue, 3600);
+  });
+
+  it('existing seed inventory allows planting before Spring 13', () => {
+    const r = calc('Strawberry', {
+      group: 'S', day: 1, period: 'season', plants: 15, quality: 0,
+      source: 'egg', existingInventory: true
+    });
+    assert.equal(r.plantDay, 1);
+    assert.deepEqual(r.calendarDays, [9, 13, 17, 21, 25]);
+    assert.equal(r.harvests, 5);
+  });
+});
+
+describe('limited Parsnip starting gift', () => {
+  it('reward-only season stops after the 15 free seeds are used', () => {
+    const r = calc('Parsnip', {group: 'S', day: 1, period: 'season', plants: 15, quality: 0, source: 'reward'});
+    assert.equal(r.costKind, 'free');
+    assert.equal(r.harvests, 1);
+    assert.deepEqual(r.calendarDays, [5]);
+    assert.equal(r.plantsPlanted, 15);
+    assert.equal(r.cost, 0);
+    assert.equal(r.cash, 525);
+    assert.equal(r.roi, null);
+    assert.equal(r.seedPurchases, 1);
+  });
+
+  it('later cycles buy from Pierre when a paid source is available', () => {
+    const r = calc('Parsnip', {
+      group: 'S', day: 1, period: 'season', plants: 15, quality: 0,
+      source: 'reward', shops: ['pierre']
+    });
+    assert.equal(r.harvests, 6);
+    assert.deepEqual(r.calendarDays, [5, 9, 13, 17, 21, 25]);
+    assert.equal(r.cost, 1500);
+    assert.equal(r.revenue, 3150);
+    assert.equal(r.cash, 1650);
+    assert.equal(Math.round(r.roi * 1e9) / 1e9, 110);
+    assert.equal(r.seedPurchases, 6);
+  });
+});
