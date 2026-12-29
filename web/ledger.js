@@ -1,0 +1,535 @@
+(function (root, factory) {
+  const economy = typeof module === 'object' && module.exports
+    ? require('./economy.js')
+    : root.CropEconomy;
+  const api = factory(economy);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.CropLedger = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Economy) {
+  'use strict';
+
+  // Game version 1.6. Cash rules checked 2026-12-29.
+  // Direct merchant sale pays the same day. Shipping bin pays the next morning.
+  // Sources: https://stardewvalleywiki.com/Shipping, https://stardewvalleywiki.com/Pierre%27s_General_Store
+
+  const CASH_IN = new Set(['payment']);
+  const CASH_OUT = new Set(['purchase', 'fertilize']);
+
+  function cashDelta(event) {
+    if (event.amount == null) return 0;
+    if (CASH_IN.has(event.eventType)) return event.amount;
+    if (CASH_OUT.has(event.eventType)) return -event.amount;
+    return 0;
+  }
+
+  function makeEvent(partial) {
+    return {
+      id: partial.id,
+      scenarioId: partial.scenarioId,
+      day: partial.day,
+      eventType: partial.eventType,
+      crop: partial.crop == null ? null : partial.crop,
+      product: partial.product == null ? null : partial.product,
+      quantity: partial.quantity == null ? 0 : partial.quantity,
+      quality: partial.quality == null ? null : partial.quality,
+      amount: Object.prototype.hasOwnProperty.call(partial, 'amount') ? partial.amount : 0,
+      batch: partial.batch == null ? null : partial.batch,
+      source: partial.source == null ? null : partial.source,
+      destination: partial.destination == null ? null : partial.destination,
+      dependencies: Array.isArray(partial.dependencies) ? partial.dependencies.slice() : []
+    };
+  }
+
+  function summarize(events, startingCapital, periodEnd) {
+    let inflows = 0;
+    let outflows = 0;
+    let paidWithinPeriod = 0;
+    let paidLater = 0;
+    let unknown = false;
+    for (const event of events) {
+      if (event.amount == null) unknown = true;
+      if (CASH_IN.has(event.eventType) && event.amount != null) {
+        inflows += event.amount;
+        if (periodEnd != null && event.day > periodEnd) paidLater += event.amount;
+        else paidWithinPeriod += event.amount;
+      }
+      if (CASH_OUT.has(event.eventType) && event.amount != null) outflows += event.amount;
+    }
+    const start = startingCapital == null ? null : startingCapital;
+    const endingBalance = start == null || unknown ? null : start + inflows - outflows;
+    const periodEndBalance = start == null || unknown ? null : start + paidWithinPeriod - outflows;
+    return {
+      inflows, outflows, paidWithinPeriod, paidLater, endingBalance, periodEndBalance,
+      net: unknown ? null : inflows - outflows,
+      roi: unknown || outflows <= 0 ? null : (inflows - outflows) / outflows * 100
+    };
+  }
+
+  function applyEvents(events, startingCapital) {
+    let cash = startingCapital == null ? null : startingCapital;
+    const series = [];
+    let lastDay = null;
+    let dayIn = 0;
+    let dayOut = 0;
+    for (const event of events) {
+      if (lastDay != null && event.day !== lastDay) {
+        series.push({day: lastDay, balance: cash, inflow: dayIn, outflow: dayOut});
+        dayIn = 0;
+        dayOut = 0;
+      }
+      lastDay = event.day;
+      const delta = cashDelta(event);
+      if (delta > 0) dayIn += delta;
+      if (delta < 0) dayOut += -delta;
+      if (cash != null) cash += delta;
+    }
+    if (lastDay != null) series.push({day: lastDay, balance: cash, inflow: dayIn, outflow: dayOut});
+    return {cash, series};
+  }
+
+  function balanceOnDay(events, startingCapital, day) {
+    let cash = startingCapital == null ? null : startingCapital;
+    for (const event of events) {
+      if (event.day > day) break;
+      if (cash != null) cash += cashDelta(event);
+    }
+    return cash;
+  }
+
+  function workFromEvents(events) {
+    const workDays = new Set();
+    let actionCount = 0;
+    let plants = 0;
+    for (const event of events) {
+      if (event.eventType === 'plant' || event.eventType === 'harvest' || event.eventType === 'replant') {
+        workDays.add(event.day);
+        actionCount += 1;
+      }
+      if (event.eventType === 'plant' || event.eventType === 'replant') plants += 1;
+    }
+    return {workDays: workDays.size, actionCount, plantings: plants};
+  }
+
+  function calendarFromEvents(events, startingCapital, periodEnd) {
+    const totals = summarize(events, startingCapital, periodEnd);
+    const work = workFromEvents(events);
+    const days = {};
+    for (const event of events) {
+      if (!days[event.day]) days[event.day] = [];
+      days[event.day].push(event);
+    }
+    return {
+      revenue: totals.inflows,
+      cost: totals.outflows,
+      cash: totals.net,
+      endingBalance: totals.endingBalance,
+      paidWithinPeriod: totals.paidWithinPeriod,
+      paidLater: totals.paidLater,
+      workDays: work.workDays,
+      actionCount: work.actionCount,
+      days
+    };
+  }
+
+  function viewsFromEvents(events, startingCapital, periodEnd) {
+    const totals = summarize(events, startingCapital, periodEnd);
+    const applied = applyEvents(events, startingCapital);
+    const calendar = calendarFromEvents(events, startingCapital, periodEnd);
+    const card = {
+      cost: totals.outflows,
+      revenue: totals.inflows,
+      cash: totals.net,
+      roi: totals.roi,
+      endingBalance: totals.endingBalance,
+      paidWithinPeriod: totals.paidWithinPeriod,
+      paidLater: totals.paidLater
+    };
+    return {
+      table: Object.assign({}, card),
+      card,
+      graph: applied.series,
+      calendar
+    };
+  }
+
+  function fertLevelOf(fert) {
+    return fert.available && Economy.fertilizerDefs[fert.id] && Economy.fertilizerDefs[fert.id].kind === 'quality'
+      ? Economy.fertilizerDefs[fert.id].level
+      : 0;
+  }
+
+  function periodEndDay(crop, group, opts) {
+    const day = opts.day == null ? 1 : opts.day;
+    const period = opts.period || 'season';
+    const location = opts.location || 'farm';
+    if (opts.horizonDays) return day + opts.horizonDays - 1;
+    if (period === 'season' && location === 'farm') return 28;
+    if (period === 'season') return 28;
+    return Economy.lastSeasonDay(crop, group, period, {...opts, day, location});
+  }
+
+  function planScenario(crop, opts) {
+    const options = Economy.normalizeProfile(opts || {});
+    const group = options.group && options.group !== 'all' ? options.group : (opts.group || crop.seasons[0]);
+    const startDay = opts.day == null ? 1 : opts.day;
+    const period = opts.period || 'season';
+    const desired = opts.desired != null ? opts.desired : (opts.plants == null ? 1 : opts.plants);
+    const location = opts.location || 'farm';
+    const sellMethod = opts.sellMethod === 'shipping' ? 'shipping' : 'direct';
+    const reinvest = opts.reinvest !== false && opts.reinvest !== 'false' && opts.reinvest !== 'off';
+    const qualityMode = opts.qualityMode || 'manual';
+    const unlimited = opts.capital == null;
+    const startingCapital = unlimited ? null : Number(opts.capital);
+    const scenarioId = [crop.name, group, startDay, sellMethod, reinvest ? 'reinvest' : 'cash'].join(':');
+    const events = [];
+    let seq = 0;
+    function add(partial) {
+      seq += 1;
+      const event = makeEvent(Object.assign({id: scenarioId + '#' + seq, scenarioId}, partial));
+      events.push(event);
+      return event;
+    }
+
+    const growthDays = Economy.boostedGrowthDays(crop, opts);
+    const lastGrow = Economy.lastSeasonDay(crop, group, period, {...opts, day: startDay, location});
+    const periodEnd = period === 'first'
+      ? lastGrow
+      : periodEndDay(crop, group, {...opts, day: startDay, location, period, group});
+    const loopEnd = periodEnd + 1;
+
+    let cash = unlimited ? Infinity : startingCapital;
+    let reserved = unlimited ? Infinity : startingCapital;
+    let remainingGift = Economy.ownedSeedCount(crop, opts);
+    const offerAtStart = Economy.selectSeedOffer(crop, {...opts, day: startDay, group});
+    const deferEgg = crop.name === 'Strawberry' && offerAtStart.shop === 'egg' && offerAtStart.costKind === 'purchase'
+      && remainingGift <= 0 && startDay < 13;
+    const firstPlantDay = deferEgg ? 13 : startDay;
+
+    let occupied = false;
+    let plantsInGround = 0;
+    let nextHarvests = [];
+    let batch = 0;
+    let lastPlantId = null;
+    let lastHarvestId = null;
+    let plantedOnce = false;
+    let plantsPlanted = 0;
+    let firstCycleCost = 0;
+    let cashShortfall = null;
+    let skipReason = null;
+    const plantDayList = [];
+    const harvestDayList = [];
+    const pendingPayments = [];
+
+    function spendable() {
+      if (unlimited) return Infinity;
+      return reinvest ? cash : reserved;
+    }
+
+    function pay(day, payment) {
+      const paid = add({
+        day, eventType: 'payment', crop: crop.name, product: payment.product,
+        quantity: payment.quantity, quality: payment.quality, amount: payment.amount,
+        batch: payment.batch, source: payment.source, destination: 'wallet',
+        dependencies: payment.dependencies
+      });
+      if (!unlimited && payment.amount != null) cash += payment.amount;
+      return paid;
+    }
+
+    function collectDuePayments(day) {
+      const due = pendingPayments.filter((p) => p.day === day);
+      for (const payment of due) pay(day, payment);
+      for (let i = pendingPayments.length - 1; i >= 0; i--) {
+        if (pendingPayments[i].day === day) pendingPayments.splice(i, 1);
+      }
+    }
+
+    function canPlantOn(day) {
+      if (day < firstPlantDay || day > periodEnd) return false;
+      if (occupied) return false;
+      if (period === 'first' && plantedOnce) return false;
+      if (!crop.growth || crop.name === 'Mixed Seeds') return false;
+      if (!Economy.canGrowHere(crop, group, location)) return false;
+      const offsets = Economy.harvestOffsets(crop, group, day, period, {...opts, location, day, growthDays, group});
+      return offsets.length > 0;
+    }
+
+    function tryPlant(day) {
+      if (!canPlantOn(day)) return false;
+      const offer = Economy.selectSeedOffer(crop, {...opts, day, group});
+      const fert = Economy.fertilizerOffer({...opts, group, day});
+      const seedUnit = offer.costKind === 'purchase' ? offer.seed : offer.costKind === 'free' ? 0 : null;
+      const fertUnit = fert.kind === 'unknown' || fert.kind === 'unavailable' ? null : (fert.cost || 0);
+      const paidPrice = offer.costKind === 'purchase' ? offer.seed : null;
+      let giftNow = remainingGift;
+      const maxTiles = opts.maxTiles == null ? null : opts.maxTiles;
+      let plants = desired;
+      if (maxTiles != null) plants = Math.min(plants, maxTiles);
+
+      if (seedUnit == null && giftNow <= 0 && opts.capital === 0) {
+        skipReason = 'Otillräckligt kapital för minsta planteringsköp.';
+        return false;
+      }
+
+      let affordable = plants;
+      if (!unlimited) {
+        const budget = spendable();
+        if (paidPrice == null && giftNow > 0) {
+          affordable = Math.min(plants, giftNow);
+          if (fertUnit != null && fertUnit > 0) affordable = Math.min(affordable, Math.floor(budget / fertUnit));
+        } else if (paidPrice != null) {
+          const giftUse = Math.min(giftNow, plants);
+          const paidWanted = plants - giftUse;
+          const unit = (paidPrice || 0) + (fertUnit || 0);
+          const giftUnit = fertUnit || 0;
+          let giftPlant = giftUse;
+          if (giftUnit > 0) giftPlant = Math.min(giftPlant, Math.floor(budget / giftUnit));
+          const afterGift = budget - giftPlant * giftUnit;
+          let paidPlant = paidWanted;
+          if (unit > 0) paidPlant = Math.min(paidPlant, Math.floor(afterGift / unit));
+          affordable = giftPlant + paidPlant;
+        } else if (fertUnit != null && fertUnit > 0) {
+          affordable = Math.min(plants, Math.floor(budget / fertUnit));
+        }
+      } else if (paidPrice == null && giftNow > 0) {
+        affordable = Math.min(plants, giftNow);
+      }
+
+      if (affordable <= 0) {
+        if (!unlimited && plantedOnce) {
+          cashShortfall = reinvest
+            ? 'Planen saknar pengar till nästa köp. Framtida intäkter används inte i förväg.'
+            : 'Återinvestering är av och inget reserverat kapital finns kvar. Inget nytt köp.';
+        } else if (!unlimited && !plantedOnce) {
+          skipReason = 'Otillräckligt kapital för minsta planteringsköp.';
+        }
+        return false;
+      }
+
+      let plantedNow = affordable;
+      let paidNow = 0;
+      let giftUsed = 0;
+      if (remainingGift >= plantedNow) {
+        giftUsed = plantedNow;
+        remainingGift -= plantedNow;
+      } else if (paidPrice != null) {
+        giftUsed = remainingGift;
+        paidNow = plantedNow - remainingGift;
+        remainingGift = 0;
+      } else if (remainingGift > 0) {
+        plantedNow = remainingGift;
+        giftUsed = remainingGift;
+        remainingGift = 0;
+      } else if (offer.costKind === 'unknown') {
+        plantedNow = affordable;
+      }
+
+      if (plantedNow <= 0) return false;
+
+      const unknownCost = offer.costKind === 'unknown' && paidNow === 0 && giftUsed === 0;
+      const seedCost = unknownCost ? null : paidNow * (paidPrice || 0);
+      const fertCost = fertUnit != null ? fertUnit * plantedNow : (fert.kind === 'unknown' ? null : 0);
+      const totalCost = seedCost == null || fertCost == null ? null : seedCost + fertCost;
+      if (!unlimited && totalCost != null && totalCost > spendable() + 1e-9) {
+        cashShortfall = 'Planen saknar pengar till nästa köp. Framtida intäkter används inte i förväg.';
+        return false;
+      }
+
+      batch += 1;
+      const batchId = 'batch-' + batch;
+      const deps = [];
+      if (unknownCost) {
+        const buy = add({
+          day, eventType: 'purchase', crop: crop.name, product: crop.name + ' Seeds',
+          quantity: plantedNow, quality: null, amount: null, batch: batchId,
+          source: offer.shop, destination: 'inventory', dependencies: lastHarvestId ? [lastHarvestId] : []
+        });
+        deps.push(buy.id);
+      } else if (paidNow > 0) {
+        const buy = add({
+          day, eventType: 'purchase', crop: crop.name, product: crop.name + ' Seeds',
+          quantity: paidNow, quality: null, amount: seedCost, batch: batchId,
+          source: offer.shop, destination: 'inventory', dependencies: lastHarvestId ? [lastHarvestId] : []
+        });
+        deps.push(buy.id);
+      } else if (giftUsed > 0) {
+        const take = add({
+          day, eventType: 'inventory', crop: crop.name, product: crop.name + ' Seeds',
+          quantity: giftUsed, quality: null, amount: 0, batch: batchId,
+          source: 'inventory', destination: 'inventory', dependencies: []
+        });
+        deps.push(take.id);
+      }
+      if (fertCost > 0 || (fertUnit != null && fert.id !== 'none' && plantedNow > 0 && fert.kind === 'purchase')) {
+        if (fertCost > 0) {
+          const fertilize = add({
+            day, eventType: 'fertilize', crop: crop.name, product: fert.id,
+            quantity: plantedNow, quality: null, amount: fertCost, batch: batchId,
+            source: fert.shop || 'pierre', destination: 'tiles', dependencies: deps.slice()
+          });
+          deps.push(fertilize.id);
+        }
+      }
+      const plantType = plantedOnce ? 'replant' : 'plant';
+      const planted = add({
+        day, eventType: plantType, crop: crop.name, product: crop.name,
+        quantity: plantedNow, quality: null, amount: 0, batch: batchId,
+        source: 'inventory', destination: 'tiles', dependencies: deps
+      });
+      if (!unlimited && totalCost != null) {
+        cash -= totalCost;
+        reserved = Math.max(0, reserved - totalCost);
+      }
+      occupied = true;
+      plantsInGround = plantedNow;
+      plantedOnce = true;
+      lastPlantId = planted.id;
+      plantDayList.push(day);
+      if (plantDayList.length === 1) {
+        plantsPlanted = plantedNow;
+        firstCycleCost = totalCost == null ? 0 : totalCost;
+      }
+      const offsets = Economy.harvestOffsets(crop, group, day, period, {...opts, location, day, growthDays, group});
+      nextHarvests = offsets.map((t) => day + t);
+      return true;
+    }
+
+    function harvestIfDue(day) {
+      if (!occupied || !nextHarvests.includes(day)) return;
+      const qty = plantsInGround * crop.yieldCount;
+      const harvest = add({
+        day, eventType: 'harvest', crop: crop.name, product: crop.name,
+        quantity: qty, quality: qualityMode === 'normal' ? 'normal' : qualityMode,
+        amount: 0, batch: 'batch-' + batch, source: 'tiles', destination: 'inventory',
+        dependencies: lastPlantId ? [lastPlantId] : []
+      });
+      lastHarvestId = harvest.id;
+      harvestDayList.push(day);
+      const fert = Economy.fertilizerOffer({...opts, group, day: plantDayList[plantDayList.length - 1] || startDay});
+      const saleEach = Economy.unitRevenue(crop, {...opts, quality: opts.quality == null ? 0 : opts.quality, qualityMode}, fertLevelOf(fert), crop.yieldCount);
+      const saleAmount = plantsInGround * saleEach;
+      const saleType = sellMethod === 'shipping' ? 'ship' : 'sell';
+      const sale = add({
+        day, eventType: saleType, crop: crop.name, product: crop.name,
+        quantity: qty, quality: qualityMode === 'normal' ? 'normal' : qualityMode,
+        amount: saleAmount, batch: 'batch-' + batch,
+        source: 'inventory', destination: sellMethod === 'shipping' ? 'shipping-bin' : 'merchant',
+        dependencies: [harvest.id]
+      });
+      const payDay = sellMethod === 'shipping' ? day + 1 : day;
+      const payment = {
+        day: payDay, product: crop.name, quantity: qty,
+        quality: sale.quality, amount: saleAmount, batch: sale.batch,
+        source: sale.destination, dependencies: [sale.id]
+      };
+      if (payDay === day) pay(day, payment);
+      else pendingPayments.push(payment);
+
+      nextHarvests = nextHarvests.filter((d) => d !== day);
+      if (!crop.regrow || nextHarvests.length === 0) {
+        occupied = false;
+        plantsInGround = 0;
+      }
+    }
+
+    add({
+      day: startDay, eventType: 'start', crop: crop.name, product: null,
+      quantity: 0, quality: null, amount: 0, batch: null,
+      source: 'profile', destination: 'wallet', dependencies: []
+    });
+
+    if (!crop.growth || crop.name === 'Mixed Seeds') {
+      skipReason = 'Ingen definierad skörd för den här grödan.';
+    } else if (!Economy.canGrowHere(crop, group, location)) {
+      skipReason = 'Grödan växer inte under vald säsong på gården.';
+    }
+
+    for (let day = startDay; day <= loopEnd; day++) {
+      collectDuePayments(day);
+      if (day > periodEnd) continue;
+      harvestIfDue(day);
+      if (!skipReason) tryPlant(day);
+    }
+    collectDuePayments(loopEnd + 1);
+    while (pendingPayments.length) {
+      const payment = pendingPayments.shift();
+      pay(payment.day, payment);
+    }
+
+    const totals = summarize(events, startingCapital, periodEnd);
+    const views = viewsFromEvents(events, startingCapital == null ? 0 : startingCapital, periodEnd);
+    const work = workFromEvents(events);
+    const harvests = harvestDayList.length;
+    const units = events.filter((e) => e.eventType === 'harvest').reduce((sum, e) => sum + e.quantity, 0);
+    const seedPurchases = events.filter((e) => e.eventType === 'purchase' && e.product && /Seeds$/.test(e.product)).length
+      + events.filter((e) => e.eventType === 'inventory').length;
+    let paybackDay = null;
+    let spent = 0;
+    let received = 0;
+    for (const event of events) {
+      if (CASH_OUT.has(event.eventType) && event.amount != null) spent += event.amount;
+      if (CASH_IN.has(event.eventType) && event.amount != null) received += event.amount;
+      if (paybackDay == null && spent > 0 && received >= spent) paybackDay = event.day;
+    }
+
+    if (!harvests && !skipReason) {
+      skipReason = cashShortfall || 'Inga plantor ryms inom kapital, rutor eller önskat antal.';
+    }
+
+    const offer = Economy.selectSeedOffer(crop, {...opts, day: firstPlantDay, group});
+    const fert = Economy.fertilizerOffer({...opts, group, day: firstPlantDay});
+    const seedUnit = offer.costKind === 'purchase' ? offer.seed : offer.costKind === 'free' ? 0 : null;
+    const fertUnit = fert.kind === 'unknown' || fert.kind === 'unavailable' ? null : (fert.cost || 0);
+    const unitCost = seedUnit == null || fertUnit == null ? null : seedUnit + fertUnit;
+    const suggested = Economy.allocatePlants({capital: opts.capital, unitCost, maxTiles: opts.maxTiles, desired});
+    let constraint = harvests ? suggested.constraint : null;
+    if (harvests && plantsPlanted < desired) {
+      if (opts.maxTiles != null && plantsPlanted === opts.maxTiles) constraint = 'tiles';
+      else if (!unlimited && plantsPlanted < desired) constraint = plantsPlanted === suggested.plants ? suggested.constraint : 'capital';
+      else if (Economy.ownedSeedCount(crop, opts) > 0 && plantsPlanted <= Economy.ownedSeedCount(crop, opts) && offer.costKind !== 'purchase') constraint = 'inventory';
+    }
+    const moneyLeft = startingCapital == null ? null : startingCapital - firstCycleCost;
+    const unknownCost = events.some((e) => e.amount == null);
+    const revenue = harvests ? totals.inflows : null;
+    const cost = !harvests || unknownCost ? null : totals.outflows;
+    const cashFlow = revenue == null || cost == null ? null : revenue - cost;
+    const roi = cost > 0 && cashFlow != null ? cashFlow / cost * 100 : null;
+    let horizon;
+    if (opts.horizonDays) horizon = opts.horizonDays;
+    else if (period === 'first') horizon = (harvestDayList[0] ? harvestDayList[0] - (plantDayList[0] || startDay) : growthDays || crop.growth);
+    else if (period === 'season') horizon = 29 - startDay;
+    else horizon = lastGrow - startDay + 1;
+
+    return {
+      ...crop,
+      group, harvests, units, unitsGuaranteed: units, plants: harvests ? plantsPlanted : 0,
+      desired, plantsPlanted, quality: opts.quality == null ? 0 : opts.quality, outcome: 'base',
+      cost, revenue, cash: cashFlow, roi, daily: cashFlow == null ? null : cashFlow / horizon,
+      horizon, dates: harvestDayList.map((d) => d - (plantDayList[0] || startDay)),
+      calendarDays: harvestDayList, seedPurchases, plantDay: plantDayList[0] || firstPlantDay,
+      seed: offer.costKind === 'free' ? 0 : offer.seed,
+      shop: offer.costKind === 'free' ? 'reward' : offer.shop,
+      costKind: harvests && events.some((e) => e.eventType === 'purchase') ? (unknownCost ? 'unknown' : 'purchase') : (harvests && events.some((e) => e.eventType === 'inventory') ? 'free' : offer.costKind),
+      offerNote: [offer.offerNote, fert.note].filter(Boolean).join(' '),
+      limitations: offer.limitations, action: crop.name,
+      yieldUsed: crop.yieldCount, growthDays: growthDays || crop.growth, location,
+      constraint, moneyLeft, initialCost: firstCycleCost,
+      suggestedPlants: suggested.plants, ownedSeeds: Economy.ownedSeedCount(crop, opts),
+      capitalSnapshot: startingCapital, skipReason, qualityMode,
+      qualityEstimated: qualityMode === 'auto',
+      fertilizer: fert.id, fertilizerCost: events.filter((e) => e.eventType === 'fertilize').reduce((s, e) => s + (e.amount || 0), 0),
+      events, scenarioId, startingCapital, periodEnd, sellMethod, reinvest,
+      endingBalance: unknownCost ? null : (harvests ? totals.endingBalance : startingCapital),
+      periodEndBalance: unknownCost ? null : (harvests ? totals.periodEndBalance : startingCapital),
+      paidWithinPeriod: totals.paidWithinPeriod, paidLater: totals.paidLater,
+      paybackDay, workDays: work.workDays, actionCount: work.actionCount,
+      cashShortfall, series: views.graph, calendar: views.calendar, views,
+      plantDays: plantDayList, normalUnits: units, goldUnits: 0
+    };
+  }
+
+  return {
+    makeEvent, summarize, applyEvents, balanceOnDay, viewsFromEvents,
+    calendarFromEvents, workFromEvents, planScenario, cashDelta
+  };
+});

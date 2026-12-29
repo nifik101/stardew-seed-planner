@@ -589,7 +589,8 @@
       farming: 0, farmingBuff: 0, foraging: 0,
       profession5: 'none', profession10: 'none', professionForage10: 'none',
       fertilizer: 'none', fertilizerOwned: false,
-      location: 'farm', horizonDays: null
+      location: 'farm', horizonDays: null,
+      sellMethod: 'direct', reinvest: true
     };
   }
 
@@ -603,6 +604,8 @@
     else profile.horizonDays = Number(profile.horizonDays);
     if (profile.seedInventory === '' || profile.seedInventory == null) profile.seedInventory = null;
     else profile.seedInventory = Number(profile.seedInventory);
+    if (profile.sellMethod !== 'shipping') profile.sellMethod = 'direct';
+    profile.reinvest = profile.reinvest !== false && profile.reinvest !== 'false' && profile.reinvest !== 'off';
     return profile;
   }
 
@@ -763,6 +766,6 @@
     GAME_VERSION, CHECKED_ON, crops, sourceDefs, sourceMap, sourceNotes, seedWiki,
     cropByName, selectSeedOffer, harvestOffsets, calculate, purchaseShops, ownedSeedCount,
     allocatePlants, fertilizerDefs, fertilizerOffer, defaultProfile, normalizeProfile,
-    boostedGrowthDays
+    boostedGrowthDays, lastSeasonDay, canGrowHere, yieldPerHarvest, unitRevenue
   };
 });

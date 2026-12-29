@@ -1,6 +1,6 @@
 # Acceptansfall
 
-T1–T4 körs med `node --test tests/economy.test.js`. T5–T8 är specifikation för senare faser. Använd normal kvalitet, inga bonusar och inga extra produkter om inget annat anges.
+T1–T4 körs med `node --test tests/economy.test.js`. T5–T6 körs med `node --test tests/ledger.test.js`. T7–T8 är specifikation för senare faser. Använd normal kvalitet, inga bonusar och inga extra produkter om inget annat anges.
 
 | ID | Indata | Förväntat |
 |---|---|---|
