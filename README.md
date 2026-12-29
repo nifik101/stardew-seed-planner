@@ -2,7 +2,7 @@
 
 Vilken gröda ger bäst utfall den här säsongen med mina pengar, mina odlingsrutor och den arbetsinsats jag vill lägga?
 
-**Status** · Import av [Valley Crop Ledger](https://valley-crop-ledger.naaaaah.chatgpt.site) v2. Crops och Food & Energy fungerar som utgångspunkt. Planeraren är ännu inte implementerad. GitHub är projektets huvudkälla. Sites uppdateras inte automatiskt.
+**Status** · Fas 1 och fas 2 är genomförda. Crops räknar med spelarens kapital, rutor, yrken, gödsel och odlingsplats. Food & Energy är oförändrad. GitHub är projektets huvudkälla. Sites uppdateras inte automatiskt.
 
 ## Starta lokalt
 

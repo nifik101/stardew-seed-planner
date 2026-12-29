@@ -23,7 +23,7 @@ Spelversion 1.6. Kalkylen ligger i `web/economy.js`. Inga värden är gissade; o
 | Joja-priser och sortiment | https://stardewvalleywiki.com/JojaMart | Utan medlemskap. Sunflower 125 g |
 | Oasis | https://stardewvalleywiki.com/Oasis | Rhubarb 100, Starfruit 400, Beet 20, Cactus Seeds 150 |
 | Night Market = Pierre-pris | https://stardewvalleywiki.com/Night_Market | Winter 15–17 |
-| Strawberry Egg Festival 100 g, Spring 13 | https://stardewvalleywiki.com/Egg_Festival | Köp före dag 13 kräver befintligt lager. Desert Festival är ägg, inte guld |
+| Strawberry Egg Festival 100 g, Spring 13 | https://stardewvalleywiki.com/Egg_Festival | Köp antas endast vår dag 13; före dag 13 planteras tidigast dag 13. Efter dag 13 utan eget lager antas ingen festivalförsäljning. UI-fält `seedInventory`. Desert Festival är ägg, inte guld |
 | Parsnip startgåva 15 frön | https://stardewvalleywiki.com/Parsnip_Seeds | Gäller inte Meadowlands Farm. Senare sådd kräver köpt källa |
 | Växtdagar exklusive planteringsdag, säsong 28 dagar | https://stardewvalleywiki.com/Crops | Vattning samma dag som plantering |
 | Ancient Fruit 28 dagar, första skörd nästa säsong dag 1 | https://stardewvalleywiki.com/Ancient_Fruit | Kostnad okänd, inte 0 g |
@@ -37,6 +37,25 @@ Spelversion 1.6. Kalkylen ligger i `web/economy.js`. Inga värden är gissade; o
 Stardew Profits användes bara som jämförelse (`minSeedCost`, skördedagar). Deras modell sätter saknat fröpris till 0. Den regeln är inte införd. Ingen tredjepartskod är importerad.
 
 Kvarvarande osäkerhet: Fiber 4–7 utan verifierat medel, solrosens 0–2 extra frön, silver/iridium, jätteskördar och Food & Energy-sidans egna fröpriser.
+
+## Fas 2 · verifierat 2026-12-29
+
+Spelversion 1.6. Kontrolldatum 2026-12-29.
+
+| Regel | Källa | Antagande |
+|---|---|---|
+| T4: lägst av kapital, rutor och önskat antal | tests/SCENARIOS.md | Första köpet. Senare omplantering finansieras i fas 3 |
+| Speed-Gro 10 %, Deluxe 25 %, Hyper 33 %, Agriculturist +10 % | https://stardewvalleywiki.com/Speed-Gro, https://stardewvalleywiki.com/Fertilizer, HoeDirt.applySpeedIncreases | Gödsel lagd på planteringsdagen. Återväxt förkortas inte |
+| Tillväxtfaser | https://stardewvalleywiki.com/Crops | DaysInPhase summerar till sidans växttid |
+| Kvalitetsformler och gödselnivå | https://stardewvalleywiki.com/Farming | Automatisk kvalitet är förväntat medel, inte garanterad drop |
+| Multi-skörd: bara första enheten får kvalitetsbonus | https://stardewvalleywiki.com/Blueberry | Gäller automatiskt läge |
+| Tiller 10 %, inte Coffee Bean | https://stardewvalleywiki.com/Coffee_Bean, Module:Calcsellprice | Pris avrundas nedåt |
+| Wild Seeds använder Foraging och Botanist | https://stardewvalleywiki.com/Spring_Seeds, https://stardewvalleywiki.com/Foraging | Tabellpriset är fortfarande schablon |
+| Basic Fertilizer 100 g och Speed-Gro 100 g från vår 15 år 1 | https://stardewvalleywiki.com/Fertilizer | Eget lager kan väljas |
+| Quality Fertilizer 150 g och Deluxe Speed-Gro från år 2 | https://stardewvalleywiki.com/Fertilizer | Oasis 80 g på torsdag för Deluxe Speed-Gro |
+| Deluxe Fertilizer och Hyper Speed-Gro saknar butikspris | https://stardewvalleywiki.com/Fertilizer | Okänd kostnad om de inte finns i lager |
+| Greenhouse 120 rutor, alla säsonger | https://stardewvalleywiki.com/Greenhouse | Horisont valfri |
+| Ginger Island ignorerar säsong, 777 rutor på huvudfältet | https://stardewvalleywiki.com/Ginger_Island | Bevattnade rutor är inte modellerade |
 
 ## Speldata
 
