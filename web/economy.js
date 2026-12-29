@@ -297,6 +297,9 @@
   }
 
   function ownedSeedCount(crop, opts) {
+    if (opts && Object.prototype.hasOwnProperty.call(opts, 'remainingOwned') && opts.remainingOwned != null) {
+      return Math.max(0, Number(opts.remainingOwned) || 0);
+    }
     const source = opts.source || 'all';
     const stock = inventoryCount(opts);
     if (crop.name === 'Parsnip' && source === 'reward') {
@@ -355,6 +358,105 @@
     }
     notes.push('Inget verifierat guldköp bland valda källor. Okänd kostnad räknas inte som gratis.');
     return {costKind: 'unknown', seed: null, shop: source === 'all' ? null : source, offerNote: notes.join(' '), limitations: notes};
+  }
+
+  function eggPurchaseMissed(crop, opts, remainingOwned) {
+    const day = opts.day == null ? 1 : opts.day;
+    const owned = remainingOwned != null ? remainingOwned : ownedSeedCount(crop, opts);
+    const eggOnly = opts.source === 'egg' || (Array.isArray(opts.shops) && opts.shops.length === 1 && opts.shops[0] === 'egg');
+    return crop.name === 'Strawberry' && owned <= 0 && eggOnly && !eggShopOpen(day);
+  }
+
+  function firstPlantDay(crop, opts) {
+    const day = opts.day == null ? 1 : opts.day;
+    const offer = selectSeedOffer(crop, {...opts, day});
+    const owned = ownedSeedCount(crop, opts);
+    const deferEgg = crop.name === 'Strawberry' && offer.shop === 'egg' && offer.costKind === 'purchase'
+      && owned <= 0 && day < STRAWBERRY_EGG_DAY;
+    return deferEgg ? STRAWBERRY_EGG_DAY : day;
+  }
+
+  function canAcquireSeeds(crop, opts, remainingOwned) {
+    const remaining = remainingOwned == null ? ownedSeedCount(crop, opts) : remainingOwned;
+    if (remaining > 0) return {ok: true, reason: null};
+    if (eggPurchaseMissed(crop, opts, remaining)) {
+      return {ok: false, reason: 'Inga jordgubbsfrön. Egg Festival var dag 13.'};
+    }
+    const offer = selectSeedOffer(crop, {...opts, remainingOwned: remaining});
+    if (offer.costKind === 'purchase') return {ok: true, reason: null};
+    const startedWithStock = ownedSeedCount(crop, {...opts, remainingOwned: undefined}) > 0;
+    if (startedWithStock || (opts.source || 'all') === 'reward' || crop.name === 'Strawberry') {
+      return {ok: false, reason: crop.name === 'Strawberry'
+        ? 'Inga jordgubbsfrön. Egg Festival var dag 13.'
+        : 'Frölagret är slut och ingen giltig frökälla finns.'};
+    }
+    if (offer.costKind === 'unknown') return {ok: true, reason: null};
+    return {ok: false, reason: 'Ingen giltig frökälla eller mer lager.'};
+  }
+
+  function planCyclePlanting(input) {
+    const desired = input.desired == null ? 0 : input.desired;
+    const maxTiles = input.maxTiles == null ? null : input.maxTiles;
+    const remainingGift = Math.max(0, input.remainingGift || 0);
+    const paidPrice = input.paidPrice;
+    const costKind = input.costKind;
+    const fertUnit = input.fertUnit;
+    const unlimited = !!input.unlimited;
+    const spendable = unlimited ? Infinity : (input.spendable == null ? 0 : input.spendable);
+    let plants = desired;
+    if (maxTiles != null) plants = Math.min(plants, maxTiles);
+    if (plants < 0) plants = 0;
+
+    if (remainingGift <= 0 && costKind !== 'purchase' && costKind !== 'unknown') {
+      return {plantedNow: 0, giftUsed: 0, paidNow: 0, blocked: true, reason: 'Frölagret är slut och ingen giltig frökälla finns.'};
+    }
+    if (remainingGift <= 0 && costKind === 'unknown' && input.requireKnownOrOwned) {
+      return {plantedNow: 0, giftUsed: 0, paidNow: 0, blocked: true, reason: input.blockReason || 'Ingen giltig frökälla eller mer lager.'};
+    }
+
+    let affordable = plants;
+    if (paidPrice == null && remainingGift > 0) {
+      affordable = Math.min(plants, remainingGift);
+      if (!unlimited && fertUnit != null && fertUnit > 0) affordable = Math.min(affordable, Math.floor(spendable / fertUnit));
+    } else if (paidPrice != null) {
+      const giftUse = Math.min(remainingGift, plants);
+      const paidWanted = plants - giftUse;
+      const unit = (paidPrice || 0) + (fertUnit || 0);
+      const giftUnit = fertUnit || 0;
+      let giftPlant = giftUse;
+      if (!unlimited && giftUnit > 0) giftPlant = Math.min(giftPlant, Math.floor(spendable / giftUnit));
+      const afterGift = unlimited ? Infinity : spendable - giftPlant * giftUnit;
+      let paidPlant = paidWanted;
+      if (!unlimited && unit > 0) paidPlant = Math.min(paidPlant, Math.floor(afterGift / unit));
+      affordable = giftPlant + paidPlant;
+    } else if (!unlimited && fertUnit != null && fertUnit > 0 && costKind === 'unknown') {
+      affordable = Math.min(plants, Math.floor(spendable / fertUnit));
+    } else if (costKind === 'free' || (paidPrice == null && remainingGift <= 0 && costKind !== 'unknown')) {
+      affordable = 0;
+    }
+
+    if (affordable <= 0) {
+      return {plantedNow: 0, giftUsed: 0, paidNow: 0, blocked: true, reason: null};
+    }
+
+    let plantedNow = affordable;
+    let paidNow = 0;
+    let giftUsed = 0;
+    if (remainingGift >= plantedNow) {
+      giftUsed = plantedNow;
+    } else if (paidPrice != null) {
+      giftUsed = remainingGift;
+      paidNow = plantedNow - remainingGift;
+    } else if (remainingGift > 0) {
+      plantedNow = remainingGift;
+      giftUsed = remainingGift;
+    } else if (costKind === 'unknown') {
+      plantedNow = affordable;
+    } else {
+      plantedNow = 0;
+    }
+
+    return {plantedNow, giftUsed, paidNow, blocked: plantedNow <= 0, reason: plantedNow <= 0 ? 'Ingen giltig frökälla eller mer lager.' : null};
   }
 
   function lastSeasonDay(crop, group, period, opts) {
@@ -628,10 +730,8 @@
     const fertUnit = fert.kind === 'unknown' || fert.kind === 'unavailable' ? null : (fert.cost || 0);
     const unitCost = seedUnit == null || fertUnit == null ? null : seedUnit + fertUnit;
     const planned = harvestOffsets(crop, group, plantDay, period, {...opts, location, day: plantDay, growthDays});
-    const eggPurchaseMissed = crop.name === 'Strawberry' && ownedSeeds <= 0
-      && (opts.source === 'egg' || (Array.isArray(opts.shops) && opts.shops.length === 1 && opts.shops[0] === 'egg'))
-      && !eggShopOpen(day);
-    const plantingViable = planned.length > 0 && canGrowHere(crop, group, location) && crop.growth && crop.name !== 'Mixed Seeds' && !eggPurchaseMissed;
+    const missedEgg = eggPurchaseMissed(crop, {...opts, day}, ownedSeeds);
+    const plantingViable = planned.length > 0 && canGrowHere(crop, group, location) && crop.growth && crop.name !== 'Mixed Seeds' && !missedEgg;
     const useBudget = opts.capital != null || opts.maxTiles != null || opts.desired != null;
     const suggested = plantingViable && useBudget
       ? allocatePlants({capital: opts.capital, unitCost: unitCost == null ? null : unitCost, maxTiles: opts.maxTiles, desired})
@@ -728,7 +828,7 @@
     let skipReason = null;
     if (!crop.growth || crop.name === 'Mixed Seeds') skipReason = 'Ingen definierad skörd för den här grödan.';
     else if (!canGrowHere(crop, group, location)) skipReason = 'Grödan växer inte under vald säsong på gården.';
-    else if (!plantingViable) skipReason = eggPurchaseMissed
+    else if (!plantingViable) skipReason = missedEgg
       ? 'Inga jordgubbsfrön. Egg Festival var dag 13.'
       : 'Hinner inte skördas före periodens slut.';
     else if (harvests === 0 && budgetPlants === 0 && opts.capital != null && unitCost != null && unitCost > 0 && opts.capital < unitCost) {
@@ -766,6 +866,7 @@
     GAME_VERSION, CHECKED_ON, crops, sourceDefs, sourceMap, sourceNotes, seedWiki,
     cropByName, selectSeedOffer, harvestOffsets, calculate, purchaseShops, ownedSeedCount,
     allocatePlants, fertilizerDefs, fertilizerOffer, defaultProfile, normalizeProfile,
-    boostedGrowthDays, lastSeasonDay, canGrowHere, yieldPerHarvest, unitRevenue
+    boostedGrowthDays, lastSeasonDay, canGrowHere, yieldPerHarvest, unitRevenue,
+    eggShopOpen, eggPurchaseMissed, firstPlantDay, canAcquireSeeds, planCyclePlanting
   };
 });

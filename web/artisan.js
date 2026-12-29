@@ -206,9 +206,20 @@
     return applyTiller(qualityPrice(base, quality || 'normal'), crop, opts);
   }
 
+  function createMachinePool(machineCount) {
+    const count = Math.max(1, Math.floor(machineCount || 1));
+    return {
+      machineCount: count,
+      machines: Array.from({length: count}, (_, index) => ({
+        id: index + 1, freeDay: null, loadMinute: 0
+      })),
+      seq: 0
+    };
+  }
+
   function simulateQueue(input) {
     const scenarioId = input.scenarioId || 'queue';
-    const state = {scenarioId, seq: 0, events: []};
+    const state = {scenarioId, seq: input.seq == null ? 0 : input.seq, events: []};
     const units = physicalUnits(input.units, input.guaranteedUnits);
     const recipeSize = input.recipeSize == null ? 1 : input.recipeSize;
     const outputPerBatch = input.outputPerBatch == null ? 1 : input.outputPerBatch;
@@ -226,7 +237,7 @@
     const leftoverAssigned = requested - processedUnits;
     const rawUnits = units - processedUnits;
     const workMinutes = input.workMinutesPerBatch == null ? 0 : input.workMinutesPerBatch;
-    const machines = Array.from({length: machineCount}, () => ({freeDay: startDay, loadMinute: input.loadMinute || 0}));
+    const machines = input.machines || Array.from({length: machineCount}, () => ({freeDay: startDay, loadMinute: input.loadMinute || 0}));
     const finishByDay = {};
     let processedRevenue = 0;
     let rawRevenue = 0;
@@ -250,10 +261,15 @@
     }
 
     for (let batch = 1; batch <= batchesPossible; batch++) {
-      machines.sort((a, b) => a.freeDay - b.freeDay || a.loadMinute - b.loadMinute);
+      machines.sort((a, b) => {
+        const aFree = a.freeDay == null ? startDay : a.freeDay;
+        const bFree = b.freeDay == null ? startDay : b.freeDay;
+        return aFree - bFree || a.loadMinute - b.loadMinute;
+      });
       const machine = machines[0];
-      let start = Math.max(startDay, machine.freeDay);
-      let loadMinute = machine.freeDay > startDay ? 0 : machine.loadMinute;
+      const machineFree = machine.freeDay == null ? startDay : machine.freeDay;
+      let start = Math.max(startDay, machineFree);
+      let loadMinute = start > startDay ? 0 : (machine.freeDay == null ? (input.loadMinute || 0) : machine.loadMinute);
       if (workMinutes && loadMinute + workMinutes > DAYTIME_MINUTES) {
         start += 1;
         loadMinute = 0;
@@ -297,6 +313,7 @@
       machineDays += days;
       machine.freeDay = input.immediateReload === false ? pickup + 1 : pickup;
       machine.loadMinute = workMinutes ? loadMinute + workMinutes : 0;
+      machine.busyUntil = machine.freeDay;
     }
 
     function finishedBy(day) {
@@ -320,6 +337,8 @@
       remainingAtDay(day) {
         return Math.max(0, processedUnits - finishedBy(day) * recipeSize / outputPerBatch);
       },
+      seq: state.seq,
+      machines,
       extraRevenueAfter(day) {
         const paidProcessed = state.events
           .filter((e) => e.eventType === 'payment' && e.product && e.day <= day)
@@ -337,6 +356,59 @@
         return paidProcessed + paidRaw - forgoneRaw;
       }
     };
+  }
+
+  function enqueueHarvest(pool, input) {
+    const machineCount = pool && pool.machineCount ? pool.machineCount : Math.max(1, Math.floor(input.machineCount || 1));
+    const queueInput = Object.assign({}, input, {
+      machineCount,
+      machines: pool ? pool.machines : undefined,
+      seq: pool ? pool.seq : 0
+    });
+    const crop = queueInput.crop;
+    const quality = queueInput.quality || 'normal';
+    const physical = physicalUnits(queueInput.units, queueInput.guaranteedUnits);
+    const requested = resolveCount(queueInput, physical);
+    const machine = queueInput.machine || 'preservesJar';
+    const recipe = recipeFor(crop, machine, queueInput);
+    const rawPrice = queueInput.rawPrice != null ? queueInput.rawPrice : rawUnitPrice(crop, quality, queueInput);
+    const saleMode = recipe && recipe.shippingOnly ? 'shipping' : (queueInput.saleMode || 'direct');
+    const harvestDay = queueInput.harvestDay == null ? 0 : queueInput.harvestDay;
+    const rawOnlyRevenue = physical * rawPrice;
+
+    if (!recipe || requested <= 0) {
+      const queue = simulateQueue({
+        scenarioId: queueInput.scenarioId || crop,
+        crop, product: null, units: physical, count: 0, recipeSize: 1, outputPerBatch: 1,
+        machineCount, processDays: 0, startDay: harvestDay, rawPrice, productPrice: 0,
+        saleMode, quality, immediateReload: true, machines: pool ? pool.machines : undefined,
+        seq: pool ? pool.seq : 0
+      });
+      if (pool) pool.seq = queue.seq;
+      return wrapResult({
+        input: queueInput, crop, quality, physical, fractional: Number(queueInput.units) - physical,
+        requested: 0, recipe: null, rawPrice, productPrice: 0, queue, rawOnlyRevenue, saleMode, harvestDay
+      });
+    }
+
+    const queue = simulateQueue({
+      scenarioId: queueInput.scenarioId || crop,
+      crop, product: recipe.product, units: physical, count: requested,
+      recipeSize: recipe.inputCount, outputPerBatch: recipe.outputCount,
+      machineCount, processDays: recipe.processDays,
+      processMinutes: recipe.processMinutes, startDay: harvestDay, rawPrice,
+      productPrice: recipe.sellPrice, saleMode, quality: recipe.cask ? recipe.caskQuality : 'normal',
+      machine, caskQuality: recipe.caskQuality, immediateReload: queueInput.immediateReload !== false,
+      workMinutesPerBatch: queueInput.workMinutesPerBatch == null ? DEFAULT_WORK_MINUTES_PER_BATCH : queueInput.workMinutesPerBatch,
+      loadMinute: queueInput.loadMinute || 0,
+      machines: pool ? pool.machines : undefined,
+      seq: pool ? pool.seq : 0
+    });
+    if (pool) pool.seq = queue.seq;
+    return wrapResult({
+      input: queueInput, crop, quality, physical, fractional: Number(queueInput.units) - physical,
+      requested, recipe, rawPrice, productPrice: recipe.sellPrice, queue, rawOnlyRevenue, saleMode, harvestDay
+    });
   }
 
   function compareHarvest(input) {
@@ -475,6 +547,6 @@
   return {
     GAME_VERSION, CHECKED_ON, BASE_PRICE, recipeFor, machinesFor, compareHarvest, simulateQueue,
     countFromPercent, percentFromCount, physicalUnits, rawUnitPrice, readyOffsetDays,
-    reinvestmentOutlook
+    reinvestmentOutlook, createMachinePool, enqueueHarvest
   };
 });

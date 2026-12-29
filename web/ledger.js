@@ -213,10 +213,7 @@
     let cash = unlimited ? Infinity : startingCapital;
     let reserved = unlimited ? Infinity : startingCapital;
     let remainingGift = Economy.ownedSeedCount(crop, opts);
-    const offerAtStart = Economy.selectSeedOffer(crop, {...opts, day: startDay, group});
-    const deferEgg = crop.name === 'Strawberry' && offerAtStart.shop === 'egg' && offerAtStart.costKind === 'purchase'
-      && remainingGift <= 0 && startDay < 13;
-    const firstPlantDay = deferEgg ? 13 : startDay;
+    const firstPlantDay = Economy.firstPlantDay(crop, {...opts, day: startDay, group});
 
     let occupied = false;
     let plantsInGround = 0;
@@ -233,6 +230,8 @@
     const harvestDayList = [];
     const pendingPayments = [];
     const pendingArtisan = [];
+    const machinePool = Artisan ? Artisan.createMachinePool(artisanMachines) : null;
+    let assignedProcessed = 0;
 
     function spendable() {
       if (unlimited) return Infinity;
@@ -281,7 +280,7 @@
         ? 'gold'
         : 'normal';
       const rawPrice = crop.yieldCount ? saleEach / crop.yieldCount : saleEach;
-      const result = Artisan.compareHarvest({
+      const result = Artisan.enqueueHarvest(machinePool, {
         scenarioId: scenarioId + '-h' + harvestDayList.length,
         crop: crop.name,
         units: qty,
@@ -300,6 +299,7 @@
         rawPrice
       });
       if (!result.processedUnits) return false;
+      assignedProcessed += result.processedUnits;
       const idMap = {};
       result.events.forEach((src, index) => {
         seq += 1;
@@ -354,76 +354,35 @@
 
     function tryPlant(day) {
       if (!canPlantOn(day)) return false;
-      const offer = Economy.selectSeedOffer(crop, {...opts, day, group});
-      const fert = Economy.fertilizerOffer({...opts, group, day});
-      const seedUnit = offer.costKind === 'purchase' ? offer.seed : offer.costKind === 'free' ? 0 : null;
-      const fertUnit = fert.kind === 'unknown' || fert.kind === 'unavailable' ? null : (fert.cost || 0);
-      const paidPrice = offer.costKind === 'purchase' ? offer.seed : null;
-      let giftNow = remainingGift;
-      const maxTiles = opts.maxTiles == null ? null : opts.maxTiles;
-      let plants = desired;
-      if (maxTiles != null) plants = Math.min(plants, maxTiles);
-
-      if (seedUnit == null && giftNow <= 0 && opts.capital === 0) {
-        skipReason = 'Otillräckligt kapital för minsta planteringsköp.';
+      const acquire = Economy.canAcquireSeeds(crop, {...opts, day, group}, remainingGift);
+      if (!acquire.ok) {
+        if (!plantedOnce) skipReason = acquire.reason;
         return false;
       }
+      const offer = Economy.selectSeedOffer(crop, {...opts, day, group, remainingOwned: remainingGift});
+      const fert = Economy.fertilizerOffer({...opts, group, day});
+      const fertUnit = fert.kind === 'unknown' || fert.kind === 'unavailable' ? null : (fert.cost || 0);
+      const paidPrice = offer.costKind === 'purchase' ? offer.seed : null;
+      const cycle = Economy.planCyclePlanting({
+        desired, maxTiles: opts.maxTiles, remainingGift, paidPrice, costKind: offer.costKind,
+        fertUnit, spendable: spendable(), unlimited
+      });
+      let plantedNow = cycle.plantedNow;
+      let paidNow = cycle.paidNow;
+      let giftUsed = cycle.giftUsed;
 
-      let affordable = plants;
-      if (!unlimited) {
-        const budget = spendable();
-        if (paidPrice == null && giftNow > 0) {
-          affordable = Math.min(plants, giftNow);
-          if (fertUnit != null && fertUnit > 0) affordable = Math.min(affordable, Math.floor(budget / fertUnit));
-        } else if (paidPrice != null) {
-          const giftUse = Math.min(giftNow, plants);
-          const paidWanted = plants - giftUse;
-          const unit = (paidPrice || 0) + (fertUnit || 0);
-          const giftUnit = fertUnit || 0;
-          let giftPlant = giftUse;
-          if (giftUnit > 0) giftPlant = Math.min(giftPlant, Math.floor(budget / giftUnit));
-          const afterGift = budget - giftPlant * giftUnit;
-          let paidPlant = paidWanted;
-          if (unit > 0) paidPlant = Math.min(paidPlant, Math.floor(afterGift / unit));
-          affordable = giftPlant + paidPlant;
-        } else if (fertUnit != null && fertUnit > 0) {
-          affordable = Math.min(plants, Math.floor(budget / fertUnit));
-        }
-      } else if (paidPrice == null && giftNow > 0) {
-        affordable = Math.min(plants, giftNow);
-      }
-
-      if (affordable <= 0) {
+      if (plantedNow <= 0) {
         if (!unlimited && plantedOnce) {
           cashShortfall = reinvest
             ? 'Planen saknar pengar till nästa köp. Framtida intäkter används inte i förväg.'
             : 'Återinvestering är av och inget reserverat kapital finns kvar. Inget nytt köp.';
         } else if (!unlimited && !plantedOnce) {
           skipReason = 'Otillräckligt kapital för minsta planteringsköp.';
+        } else if (!plantedOnce && cycle.reason) {
+          skipReason = cycle.reason;
         }
         return false;
       }
-
-      let plantedNow = affordable;
-      let paidNow = 0;
-      let giftUsed = 0;
-      if (remainingGift >= plantedNow) {
-        giftUsed = plantedNow;
-        remainingGift -= plantedNow;
-      } else if (paidPrice != null) {
-        giftUsed = remainingGift;
-        paidNow = plantedNow - remainingGift;
-        remainingGift = 0;
-      } else if (remainingGift > 0) {
-        plantedNow = remainingGift;
-        giftUsed = remainingGift;
-        remainingGift = 0;
-      } else if (offer.costKind === 'unknown') {
-        plantedNow = affordable;
-      }
-
-      if (plantedNow <= 0) return false;
-
       const unknownCost = offer.costKind === 'unknown' && paidNow === 0 && giftUsed === 0;
       const seedCost = unknownCost ? null : paidNow * (paidPrice || 0);
       const fertCost = fertUnit != null ? fertUnit * plantedNow : (fert.kind === 'unknown' ? null : 0);
@@ -432,6 +391,7 @@
         cashShortfall = 'Planen saknar pengar till nästa köp. Framtida intäkter används inte i förväg.';
         return false;
       }
+      remainingGift -= giftUsed;
 
       batch += 1;
       const batchId = 'batch-' + batch;
@@ -548,6 +508,8 @@
       skipReason = 'Ingen definierad skörd för den här grödan.';
     } else if (!Economy.canGrowHere(crop, group, location)) {
       skipReason = 'Grödan växer inte under vald säsong på gården.';
+    } else if (Economy.eggPurchaseMissed(crop, {...opts, day: startDay, group}, remainingGift)) {
+      skipReason = 'Inga jordgubbsfrön. Egg Festival var dag 13.';
     }
 
     let day = startDay;
@@ -609,6 +571,10 @@
     }
     const moneyLeft = startingCapital == null ? null : startingCapital - firstCycleCost;
     const unknownCost = events.some((e) => e.amount == null);
+    const finishedProcessed = events
+      .filter((e) => e.eventType === 'processFinish' && e.day <= periodEnd)
+      .reduce((sum, e) => sum + e.quantity, 0);
+    const unfinishedProcessed = Math.max(0, assignedProcessed - finishedProcessed);
     const revenue = harvests ? totals.inflows : null;
     const cost = !harvests || unknownCost ? null : totals.outflows;
     const cashFlow = revenue == null || cost == null ? null : revenue - cost;
@@ -643,7 +609,8 @@
       paidWithinPeriod: totals.paidWithinPeriod, paidLater: totals.paidLater,
       paybackDay, workDays: work.workDays, actionCount: work.actionCount,
       cashShortfall, series: views.graph, calendar: views.calendar, views,
-      plantDays: plantDayList, normalUnits: units, goldUnits: 0
+      plantDays: plantDayList, normalUnits: units, goldUnits: 0,
+      unfinishedProcessed, assignedProcessed
     };
   }
 

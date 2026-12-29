@@ -1,6 +1,6 @@
 # Acceptansfall
 
-T1–T4 körs med `node --test tests/economy.test.js`. T5–T6 körs med `node --test tests/ledger.test.js`. T7–T8 körs med `node --test tests/artisan.test.js`. Integration av förädling mot ledger körs med `node --test tests/integrate.test.js`. Använd normal kvalitet, inga bonusar och inga extra produkter om inget annat anges.
+T1–T4 körs med `node --test tests/economy.test.js`. T5–T6 körs med `node --test tests/ledger.test.js`. T7–T8 körs med `node --test tests/artisan.test.js`. Integration av förädling mot ledger körs med `node --test tests/integrate.test.js`. Granskningsrättelser för maskinkö, gratis lager och jordgubbar körs med `node --test tests/review-fixes.test.js`. Hela sviten: `node --test`. Använd normal kvalitet, inga bonusar och inga extra produkter om inget annat anges.
 
 | ID | Indata | Förväntat |
 |---|---|---|
@@ -17,5 +17,11 @@ T1–T4 körs med `node --test tests/economy.test.js`. T5–T6 körs med `node -
 | T6 | Som T5 men leveranslåda och tom kassa efter första köp | Dag 5 finns ännu inga pengar att köpa för. Vid betalning dag 6 kan nästa sådd ske tidigast då. Med återinvestering av och inget reserverat kapital sker inget nytt köp. |
 | T7 | 20 skördade potatisar, 25 %, 40 %, 60 % eller antal 5, 8, 12 | Förädla 5, 8, 12 och sälj 15, 12, 8 råa. 0 % ger exakt råscenariot. 100 % ger ingen direkt råintäkt. |
 | T8 | Syntetiskt recept 1:1, 5 enheter, 2 maskiner, 2 dygn per sats, omedelbar omladdning och betalning | Färdiga efter 2, 4, 6 dygn i grupper 2, 2, 1. Vid dag 4 återstår en. Vid råpris 80 och produktpris 200 blir merintäkten efter 6 dygn 600 g. |
+
+| Q1 | Potato, vår dag 1, säsong, 15 plantor, 5 000 g, Pierre, 100 % förädling, 1 Preserves Jar, direktförsäljning | 60 skördade. En maskin som startar dag 7 hinner 10 produkter till dag 28, 2 100 g inom perioden, 50 ofärdiga. Inga överlappande jobb. |
+| Q2 | Samma som Q1 med 2 respektive 5 maskiner | 20 respektive 50 produkter klara till dag 28. Ingen maskin har överlappande jobb. |
+| L1 | Parsnip reward, 15 önskade, 5 000 g | 15 gratisfrön förbrukas en gång, 1 skörd, 15 produkter, 525 g. |
+| L2 | Parsnip reward, 10 respektive 20 önskade | 10 önskade: två cykler, 15 produkter, 525 g. 20 önskade: 15 plantor, 1 skörd, 525 g. |
+| S1 | Jordgubbe vår dag 14, Egg Festival, 15 önskade, inget lager | Inget köp, ingen plantering, ingen skörd, ingen intäkt. Köp dag 13 och eget lager fungerar fortfarande. |
 
 Kontrollera även att varje skördad enhet redovisas exakt en gång, att kassan aldrig finansierar köp med framtida intäkter och att slutsaldo = startkapital + inbetalningar − utbetalningar. Sannolikhetsvägda enheter får inte planteras eller bearbetas som fysiska bråkdelar.

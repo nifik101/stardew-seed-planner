@@ -92,6 +92,10 @@ Spelversion 1.6. Kontrolldatum 2026-12-29. Förädlingen ligger i `web/artisan.j
 
 Ledger i `web/ledger.js` är den enda kassan. `web/artisan.js` exporterar händelser och har ingen egen saldomotor. Rå försäljning och förädlad produkt använder samma betalningsregler: direktförsäljning samma dag, leveranslåda nästa morgon. Förädlingsintäkt får finansiera nya köp först när betalningen är mottagen. Varje skördad enhet säljs rå eller går till maskin, inte båda.
 
+Maskinkapacitet, kontrollerad 2026-12-29 mot samma 1.6-recept: Preserves Jar tar 4000 spelminuter. Inläggning 06:00 ger färdig produkt två dagar senare. En maskin är upptagen tills jobbet är klart och kan inte starta ett överlappande jobb. Kön delas mellan skördar och fortsätter efter dag 28. Ofärdigt lager vid periodens slut redovisas separat från betald intäkt. Med en jar som startar dag 7 hinner 10 potatisprodukter bli klara till dag 28.
+
+Ledger använder `firstPlantDay`, `canAcquireSeeds`, `eggPurchaseMissed` och `planCyclePlanting` i `web/economy.js`. Begränsat gratis lager förbrukas en gång. Efter vår dag 13 utan ägda jordgubbsfrön antas inget festival köp. Okänd anskaffningskostnad blir inte tyst gratis.
+
 ## Speldata
 
 Börja med [Crops](https://stardewvalleywiki.com/Crops), [Parsnip Seeds](https://stardewvalleywiki.com/Parsnip_Seeds), [Farming](https://stardewvalleywiki.com/Farming), [Fertilizer](https://stardewvalleywiki.com/Fertilizer), [Shipping](https://stardewvalleywiki.com/Shipping) och [Artisan Goods](https://stardewvalleywiki.com/Artisan_Goods). Följ länkar till respektive gröda och maskin. Ange spelversion, URL och kontrolldatum per regel eller datagrupp. Prioritera verifierat spelbeteende vid konflikt.

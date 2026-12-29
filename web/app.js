@@ -262,12 +262,18 @@ function artisanHtml(r) {
   }));
   const result = harvests[0];
   const sum = key => harvests.reduce((total, item) => total + (item[key] || 0), 0);
-  const lastPaymentDay = Math.max(...harvests.map(item => item.lastPaymentDay));
-  const machineDays = sum('machineDays');
-  const extraNet = sum('extraNet');
+  const ledgerPays = (r.events || []).filter(e => e.eventType === 'payment');
+  const lastPaymentDay = ledgerPays.length ? Math.max(...ledgerPays.map(e => e.day)) : result.lastPaymentDay;
+  const starts = (r.events || []).filter(e => e.eventType === 'processStart');
+  const finishes = (r.events || []).filter(e => e.eventType === 'processFinish');
+  const machineDays = starts.reduce((total, start) => {
+    const finish = finishes.find(e => e.dependencies.includes(start.id));
+    return total + (finish ? Math.max(0, finish.day - start.day) : 0);
+  }, 0);
   const nextPlantDay = days.length > 1 ? days[1] : (r.regrow ? days[0] + r.regrow : days[0]);
   const seedCost = r.regrow ? 0 : (r.costKind === 'purchase' && r.seed != null ? r.plants * r.seed : 0);
   const rawPlan = Ledger.planScenario(crops.find(c => c.name === r.name), Object.assign(calcOpts(r.group, 'base', r.name), {processCount: 0, processPercent: 0}));
+  const extraNet = (r.cash || 0) - (rawPlan.cash || 0);
   const rawCash = rawPlan.startingCapital == null ? Infinity : Ledger.balanceOnDay(rawPlan.events, rawPlan.startingCapital, nextPlantDay);
   const processedCash = r.startingCapital == null ? Infinity : Ledger.balanceOnDay(r.events || [], r.startingCapital, nextPlantDay);
   const calendarEvents = (r.events || []).filter(e => ['processStart', 'processFinish', 'pickup', 'payment', 'sell', 'ship'].includes(e.eventType));
@@ -282,7 +288,8 @@ function artisanHtml(r) {
     + '<dl>'
     + [['Maskin', machine + ' × ' + state.artisanMachines], ['Produkt', result.product || '—'], ['Rå intäkt, samma skördar', gold(sum('rawOnlyRevenue'))], ['Scenariointäkt', gold(r.revenue)], ['Merintäkt', gold((r.revenue || 0) - (rawPlan.revenue || 0))], ['Extra nettovinst', gold((r.cash || 0) - (rawPlan.cash || 0))], ['Fördröjd likviditet', (lastPaymentDay - result.rawPaymentDay) + ' dagar'], ['Vinst per maskindag', machineDays ? gold(extraNet / machineDays) : '—'], ['Första betalning, rå', 'dag ' + result.rawPaymentDay], ['Sista betalning, scenario', 'dag ' + lastPaymentDay], ['Ledgerintäkt', gold(r.revenue)], ['Slutsaldo', gold(r.endingBalance)]].map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('')
     + '</dl>'
-    + '<p class="artisan-note">Gödsel påverkar skörden före maskinen, inte recept eller processtid. Jämförelsen mot rå försäljning använder samma skörd.</p>'
+    + (r.unfinishedProcessed ? '<p class="artisan-note">Ofärdigt förädlingslager vid periodens slut: ' + fmt.format(r.unfinishedProcessed) + ' enheter. Maskinkön delas mellan skördar och fortsätter efter säsongsgränsen.</p>' : '')
+    + '<p class="artisan-note">Gödsel påverkar skörden före maskinen, inte recept eller processtid. Jämförelsen mot rå försäljning använder samma skörd. Maskinantalet gäller hela scenariot, inte varje skörd för sig.</p>'
     + (reinvestOn
       ? '<p class="artisan-note">Återinvestering på, nästa köp dag ' + nextPlantDay + ' för ' + gold(seedCost) + '. Rå: ' + (rawCash >= seedCost ? 'kan köpa' : 'saknar mottagen kassa') + ' (' + gold(rawCash) + '). Förädlat: ' + (processedCash >= seedCost ? 'kan köpa' : 'saknar mottagen kassa') + ' (' + gold(processedCash) + '). Köp finansieras bara av redan mottagna betalningar.</p>'
       : '<p class="artisan-note">Återinvestering av. Nästa köp använder inte skördeintäkten. Utan återinvestering jämförs bara likviditeten: rå betalning dag ' + result.rawPaymentDay + ', förädlad första betalning dag ' + result.firstPaymentDay + '.</p>')
