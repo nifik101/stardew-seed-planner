@@ -1,6 +1,6 @@
 # Projektplan
 
-**Aktuellt** · Fas 1, fas 2, fas 3 och fas 4 genomförda. T1–T8 har körbara tester. Plant- och skördekalkylen ligger i `web/economy.js`. Kassaflödet ligger i den DOM-fria modulen `web/ledger.js`, som är den enda kassan. Förädlingen ligger i `web/artisan.js` och exporterar händelser utan egen saldomotor. Granskningsfynd i PR #3 är rättade: delad maskinkö, begränsat gratis lager och jordgubbars tillgänglighet. Säsongsgränsen vid valfri kalkylperiod är rättad i båda motorerna. Fas 5 återstår.
+**Aktuellt** · Fas 1, fas 2, fas 3 och fas 4 genomförda. T1–T8 har körbara tester. Plant- och skördekalkylen ligger i `web/economy.js`. Kassaflödet ligger i den DOM-fria modulen `web/ledger.js`, som är den enda kassan. Förädlingen ligger i `web/artisan.js` och exporterar händelser utan egen saldomotor. Granskningsfynd i PR #3 är rättade: delad maskinkö, begränsat gratis lager och jordgubbars tillgänglighet. Säsongsgränsen vid valfri kalkylperiod är rättad i båda motorerna. Nästa steg är fas 5. Visa periodens kassaflöde separat från prognosen för vinst och ROI. Kontrollera i webbläsaren att 15 Potato, 5 000 g, vår dag 1, 100 % förädling, en Preserves Jar och direktbetalning ger −900 g under våren och 9 600 g i slutvinst med nuvarande tvådagarsmodell.
 
 ## Säsongsgräns vid valfri kalkylperiod
 

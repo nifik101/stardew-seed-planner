@@ -1,17 +1,14 @@
-# Överlämning till Cursor / Codex
+# Överlämning till Cursor och Codex
 
-Utgå från main i nifik101/stardew-seed-planner. Den första importen innehåller oförändrad v2. Ingen ny kalkylmotor eller grafisk omarbetning har gjorts. Läs [planen](PLAN.md) för aktuell status.
+Läs AGENTS.md och Aktuellt i docs/PLAN.md på den gren som ska granskas. Kontrollera bas och senaste commit innan du börjar. Nästa uppgift efter PR #3 är fas 5. Behåll fungerande indata, sorterbara kolumner, kassaflöde, kalender och Food & Energy.
 
-## Startprompt
+## Kod och tester
 
-> Börja med att läsa AGENTS.md och aktuell fas i docs/PLAN.md. Vid första körningen, genomför endast fas 1. Starta båda sidorna och verifiera nuläget. Reproducera först prisfelet för Parsnip i tests/SCENARIOS.md. Bryt ut beräkningen från web/app.js i testbar JavaScript, korrigera prisval och skördelogik enligt planen, och behåll befintligt gränssnitt. Kontrollera relevanta speldata mot docs/SOURCES.md. Kör tester och kontrollera att Food & Energy fortfarande fungerar. Uppdatera planens status med vad som faktiskt verifierats, redovisa ändrade filer och återstående fel och föreslå nästa lilla steg. Gör ingen redesign eller publicering.
-
-## Hitta i koden
-
-- web/index.html och web/app.js innehåller odlingsvyn. Sök efter raw, sourceGroup, crops, calculate, sortRows och render. Läs inte hela datalistan för små ändringar.
-- web/food.html och web/food.js utgör en separat sida. Undvik att ladda hela matdatabasen i agentens kontext.
-- [Källor](SOURCES.md) pekar ut relevanta delar av Stardew Profits. Läs endast den del som behövs för aktuell regel.
+- web/app.js bygger scenariot och anropar Ledger.planScenario i web/ledger.js. Testa användarens resultat där. web/economy.js innehåller odlingsregler och en separat calculate som inte ensam verifierar tabellen.
+- web/artisan.js räknar på förädling. Kontrollera köer över flera skördar. Periodens kassaflöde är mottagna pengar minus utbetalningar inom perioden. Prognos för vinst och ROI inkluderar senare försäljningar.
+- Läs tests/SCENARIOS.md och docs/SOURCES.md vid behov. Kör `node --test`. Vid ny kalkylväg ska tidigare specialfall köras mot den vägen. Lägg till ett gränsfall för varje ny begränsning.
+- Vid UI-ändringar, starta en egen lokal server från aktuell web/ och kontrollera att rätt version laddas. Jämför tabell, kort och detaljvy för minst ett berört specialfall. Kontrollera även Food & Energy. Rapportera vad som verifierats och vad som återstår.
 
 ## Suggested skills
 
-Om installerade, använd tdd för kalkylregler, diagnosing-bugs vid avvikelser och playwright-cli för webbläsarkontroll. Spara design-taste-frontend till sista fasen. Vanliga tester och webbläsarkontroller fungerar också.
+Använd tdd för regler, diagnosing-bugs vid avvikelser och playwright-cli för gränssnittet om de finns. Design-taste-frontend kan användas i fas 5.

@@ -48,21 +48,29 @@
     let outflows = 0;
     let paidWithinPeriod = 0;
     let paidLater = 0;
+    let completionDay = null;
+    let periodExpenses = 0;
     let unknown = false;
     for (const event of events) {
       if (event.amount == null) unknown = true;
       if (CASH_IN.has(event.eventType) && event.amount != null) {
         inflows += event.amount;
+        completionDay = Math.max(completionDay || 0, event.day);
         if (periodEnd != null && event.day > periodEnd) paidLater += event.amount;
         else paidWithinPeriod += event.amount;
       }
-      if (CASH_OUT.has(event.eventType) && event.amount != null) outflows += event.amount;
+      if (CASH_OUT.has(event.eventType) && event.amount != null) {
+        outflows += event.amount;
+        if (periodEnd == null || event.day <= periodEnd) periodExpenses += event.amount;
+      }
     }
     const start = startingCapital == null ? null : startingCapital;
     const endingBalance = start == null || unknown ? null : start + inflows - outflows;
-    const periodEndBalance = start == null || unknown ? null : start + paidWithinPeriod - outflows;
+    const periodEndBalance = start == null || unknown ? null : start + paidWithinPeriod - periodExpenses;
     return {
       inflows, outflows, paidWithinPeriod, paidLater, endingBalance, periodEndBalance,
+      periodCash: unknown ? null : paidWithinPeriod - periodExpenses,
+      completionDay,
       net: unknown ? null : inflows - outflows,
       roi: unknown || outflows <= 0 ? null : (inflows - outflows) / outflows * 100
     };
@@ -125,7 +133,7 @@
     return {
       revenue: totals.inflows,
       cost: totals.outflows,
-      cash: totals.net,
+      cash: totals.periodCash, projectedProfit: totals.net,
       endingBalance: totals.endingBalance,
       paidWithinPeriod: totals.paidWithinPeriod,
       paidLater: totals.paidLater,
@@ -142,7 +150,7 @@
     const card = {
       cost: totals.outflows,
       revenue: totals.inflows,
-      cash: totals.net,
+      cash: totals.periodCash, projectedProfit: totals.net,
       roi: totals.roi,
       endingBalance: totals.endingBalance,
       paidWithinPeriod: totals.paidWithinPeriod,
@@ -202,7 +210,7 @@
 
     const growthDays = Economy.boostedGrowthDays(crop, opts);
     const lastGrow = Economy.lastSeasonDay(crop, group, period, {...opts, day: startDay, location});
-    const periodEnd = periodEndDay(crop, group, {...opts, day: startDay, location, period, group});
+    let periodEnd = periodEndDay(crop, group, {...opts, day: startDay, location, period, group});
     const loopEnd = periodEnd + 1;
 
     let cash = unlimited ? Infinity : startingCapital;
@@ -534,6 +542,7 @@
       if (event.eventType === 'payment' && !unlimited && event.amount != null) cash += event.amount;
     }
 
+    if (period === 'first' && harvestDayList.length && !opts.horizonDays) periodEnd = harvestDayList[0];
     const totals = summarize(events, startingCapital, periodEnd);
     const views = viewsFromEvents(events, startingCapital == null ? 0 : startingCapital, periodEnd);
     const work = workFromEvents(events);
@@ -574,11 +583,12 @@
     const unfinishedProcessed = Math.max(0, assignedProcessed - finishedProcessed);
     const revenue = harvests ? totals.inflows : null;
     const cost = !harvests || unknownCost ? null : totals.outflows;
-    const cashFlow = revenue == null || cost == null ? null : revenue - cost;
-    const roi = cost > 0 && cashFlow != null ? cashFlow / cost * 100 : null;
+    const projectedProfit = cost == null ? null : totals.net;
+    const cashFlow = cost == null ? null : totals.periodCash;
+    const roi = cost > 0 && projectedProfit != null ? projectedProfit / cost * 100 : null;
     let horizon;
     if (opts.horizonDays) horizon = opts.horizonDays;
-    else if (period === 'first') horizon = (harvestDayList[0] ? harvestDayList[0] - (plantDayList[0] || startDay) : growthDays || crop.growth);
+    else if (period === 'first') horizon = (harvestDayList[0] ? harvestDayList[0] - startDay : growthDays || crop.growth);
     else if (period === 'season') horizon = 29 - startDay;
     else horizon = lastGrow - startDay + 1;
 
@@ -586,7 +596,7 @@
       ...crop,
       group, harvests, units, unitsGuaranteed: units, plants: harvests ? plantsPlanted : 0,
       desired, plantsPlanted, quality: opts.quality == null ? 0 : opts.quality, outcome: 'base',
-      cost, revenue, cash: cashFlow, roi, daily: cashFlow == null ? null : cashFlow / horizon,
+      cost, revenue, projectedProfit, completionDay: totals.completionDay, cash: cashFlow, roi, daily: cashFlow == null ? null : cashFlow / horizon,
       horizon, dates: harvestDayList.map((d) => d - (plantDayList[0] || startDay)),
       calendarDays: harvestDayList, seedPurchases, plantDay: plantDayList[0] || firstPlantDay,
       seed: offer.costKind === 'free' ? 0 : offer.seed,
