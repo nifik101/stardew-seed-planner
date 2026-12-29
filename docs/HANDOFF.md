@@ -1,6 +1,6 @@
 # Överlämning till Cursor och Codex
 
-Läs AGENTS.md och Aktuellt i docs/PLAN.md på den gren som ska granskas. Kontrollera bas och senaste commit innan du börjar. Nästa uppgift efter PR #3 är fas 5. Behåll fungerande indata, sorterbara kolumner, kassaflöde, kalender och Food & Energy.
+Läs AGENTS.md och Aktuellt i docs/PLAN.md på den gren som ska granskas. Kontrollera bas och senaste commit innan du börjar. Nästa uppgift är enbart [fas 5A – mockups av Crops](DESIGN.md). Vänta med ändringar i web/ tills Jonas valt layout. Behåll fungerande indata, sorterbara kolumner, kassaflöde, kalender och Food & Energy.
 
 ## Kod och tester
 

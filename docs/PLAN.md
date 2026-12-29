@@ -1,6 +1,6 @@
 # Projektplan
 
-**Aktuellt** · Fas 1, fas 2, fas 3 och fas 4 genomförda. T1–T8 har körbara tester. Plant- och skördekalkylen ligger i `web/economy.js`. Kassaflödet ligger i den DOM-fria modulen `web/ledger.js`, som är den enda kassan. Förädlingen ligger i `web/artisan.js` och exporterar händelser utan egen saldomotor. Granskningsfynd i PR #3 är rättade: delad maskinkö, begränsat gratis lager och jordgubbars tillgänglighet. Säsongsgränsen vid valfri kalkylperiod är rättad i båda motorerna. Nästa steg är fas 5. Visa periodens kassaflöde separat från prognosen för vinst och ROI. Kontrollera i webbläsaren att 15 Potato, 5 000 g, vår dag 1, 100 % förädling, en Preserves Jar och direktbetalning ger −900 g under våren och 9 600 g i slutvinst med nuvarande tvådagarsmodell.
+**Aktuellt** · Fas 1, fas 2, fas 3 och fas 4 genomförda. T1–T8 har körbara tester. Plant- och skördekalkylen ligger i `web/economy.js`. Kassaflödet ligger i den DOM-fria modulen `web/ledger.js`, som är den enda kassan. Förädlingen ligger i `web/artisan.js` och exporterar händelser utan egen saldomotor. Granskningsfynd i PR #3 är rättade: delad maskinkö, begränsat gratis lager och jordgubbars tillgänglighet. Säsongsgränsen vid valfri kalkylperiod är rättad i båda motorerna. Designriktning B med inslag från A och C är beslutad. Nästa steg är [5A – mockups av Crops](DESIGN.md). Visa periodens kassaflöde separat från prognosen för vinst och ROI. Kontrollera i webbläsaren att 15 Potato, 5 000 g, vår dag 1, 100 % förädling, en Preserves Jar och direktbetalning ger −900 g under våren och 9 600 g i slutvinst med nuvarande tvådagarsmodell.
 
 ## Säsongsgräns vid valfri kalkylperiod
 
@@ -50,7 +50,9 @@ Ordningen och beräkningsprinciperna nedan är initiala tekniska förslag. Budge
 - **Status 2026-12-29** · Genomförd och integrerad med fas 3. Förädlingen ligger i `web/artisan.js`, skild från DOM och utan egen saldomotor. Ledger tar emot förädlingshändelser och är den enda kassan. En delad maskinkö gäller hela scenariot. T7: 20 potatisar, 25/40/60 % och antal 5/8/12 ger 5/8/12 förädlade och 15/12/8 råa; 0 % är råscenariot; 100 % ger ingen direkt råintäkt. T8: färdigt efter 2, 4, 6 dygn i grupper 2, 2, 1; dag 4 återstår 1; merintäkt 600 g. Varje skördad enhet redovisas en gång, rå eller förädlad. Förädlingsintäkt finansierar nya köp först när betalningen är mottagen, samma regler som direktförsäljning och leveranslåda. Tabell, kort, graf och kalender läser samma händelser. Potato, vår dag 1, 15 plantor, 100 % förädling, en Preserves Jar: 60 skördade, 10 produkter betalda senast dag 28, 2 100 g inom perioden, 50 ofärdiga. `node --test tests/artisan.test.js`: 20 tester, 0 fel. `node --test tests/integrate.test.js`: 6 tester, 0 fel. `node --test tests/review-fixes.test.js`: 23 tester, 0 fel. Hela sviten `node --test`: 110 tester, 0 fel. Sites är oförändrad.
 - **Kvar efter fas 4** · Maskintider räknas från inläggning 06:00. Arbetstid 10 minuter per sats är ett antagande. Blandad och automatisk kvalitet förädlas som normala fysiska enheter. Cask-kedjan använder samma maskinantal för vin och lagring. Maskinkostnad, vinägerns Artisan-bonus och Juice som inte kan tappas är avgränsade.
 
-## 5. Visuell slutbearbetning
+## 5. Design och användarupplevelse
+
+Följ [designplanen och uppdraget för Cursor](DESIGN.md). Granska mockups före implementation.
 
 - Utgå från Stardew Profits visuella känsla. Landskapsbakgrund, pixeltypografi i rubriker, träpaneler och grödikoner med klarlagda rättigheter. Prioritera läsbara siffror, kontrast och tydliga markeringar även utan färg.
 - Behåll sorterbar tabell. Komplettera med jämförande staplar och vald grödas detaljvy. Visa tydligt högst nettovinst, högst ROI och snabbast återbetalning. Göm avancerade inställningar tills de behövs.
