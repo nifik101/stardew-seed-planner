@@ -459,13 +459,34 @@
     return {plantedNow, giftUsed, paidNow, blocked: plantedNow <= 0, reason: plantedNow <= 0 ? 'Ingen giltig frökälla eller mer lager.' : null};
   }
 
-  function lastSeasonDay(crop, group, period, opts) {
+  function seasonOnDay(group, calendarDay) {
+    const order = 'SUFW';
+    const base = order.indexOf(group);
+    const start = base < 0 ? 0 : base;
+    const seasonIndex = Math.floor((calendarDay - 1) / 28);
+    return order[(start + seasonIndex) % 4];
+  }
+
+  function survivesFarmDay(crop, group, calendarDay) {
+    const season = seasonOnDay(group, calendarDay);
+    if (crop.name === 'Fiber' || crop.name === 'Qi Fruit' || crop.name === 'Cactus Fruit') {
+      return crop.seasons.includes(season) || season === 'W';
+    }
+    return crop.seasons.includes(season);
+  }
+
+  function scenarioStartDay(opts) {
+    if (opts && opts.startDay != null) return opts.startDay;
+    return (opts && opts.day) || 1;
+  }
+
+  function reportEndDay(crop, group, period, opts) {
     const location = (opts && opts.location) || 'farm';
-    const day = (opts && opts.day) || 1;
-    if (opts && opts.horizonDays) return day + opts.horizonDays - 1;
+    const startDay = scenarioStartDay(opts);
+    if (opts && opts.horizonDays) return startDay + opts.horizonDays - 1;
     let last = 28;
     const seasonal = location === 'farm';
-    if (period === 'continuous' || period === 'first' || (!seasonal && period === 'season' && opts && opts.horizonDays)) {
+    if (period === 'continuous' || period === 'first') {
       const order = 'SUFW';
       let i = order.indexOf(group);
       if (i < 0) i = 0;
@@ -475,8 +496,19 @@
         last += 28;
       }
     }
-    if (!seasonal && period === 'continuous' && !(opts && opts.horizonDays)) {
-      last = 112;
+    if (!seasonal && period === 'continuous') last = 112;
+    return last;
+  }
+
+  function lastSeasonDay(crop, group, period, opts) {
+    const location = (opts && opts.location) || 'farm';
+    const day = (opts && opts.day) || 1;
+    const reportEnd = reportEndDay(crop, group, period, opts);
+    if (location !== 'farm') return reportEnd;
+    let last = day - 1;
+    for (let calendarDay = day; calendarDay <= reportEnd; calendarDay++) {
+      if (!survivesFarmDay(crop, group, calendarDay)) break;
+      last = calendarDay;
     }
     return last;
   }
@@ -530,13 +562,13 @@
     const growth = options.growthDays || crop.growth;
     const last = lastSeasonDay(crop, group, period, {...options, day});
     const dates = [];
+    if (location === 'farm' && !survivesFarmDay(crop, group, day)) return dates;
     if (crop.name === 'Tea Leaves') {
       const indoor = location === 'greenhouse';
       for (let t = crop.growth; day + t <= last; t++) {
         const calendar = day + t;
-        const seasonIndex = Math.floor((calendar - 1) / 28);
         const seasonDay = ((calendar - 1) % 28) + 1;
-        const seasonCode = 'SUFW'[(('SUFW'.indexOf(group) < 0 ? 0 : 'SUFW'.indexOf(group)) + seasonIndex) % 4];
+        const seasonCode = seasonOnDay(group, calendar);
         if (seasonDay >= 22 && (seasonCode !== 'W' || indoor)) {
           dates.push(t);
           if (period === 'first') break;
@@ -546,14 +578,10 @@
     }
     const step = crop.regrow || growth;
     for (let t = growth; day + t <= last; t += step) {
+      const harvestDay = day + t;
+      if (location === 'farm' && !survivesFarmDay(crop, group, harvestDay)) break;
       dates.push(t);
       if (period === 'first') break;
-      if (!crop.regrow && location === 'farm') {
-        const harvestDay = day + t;
-        const seasonIndex = Math.floor((harvestDay - 1) / 28);
-        const seasonCode = 'SUFW'[(('SUFW'.indexOf(group) < 0 ? 0 : 'SUFW'.indexOf(group)) + seasonIndex) % 4];
-        if (!crop.seasons.includes(seasonCode) && crop.name !== 'Fiber' && crop.name !== 'Qi Fruit' && crop.name !== 'Cactus Fruit') break;
-      }
     }
     return dates;
   }
@@ -729,7 +757,7 @@
     const seedUnit = offer.costKind === 'purchase' ? offer.seed : offer.costKind === 'free' ? 0 : null;
     const fertUnit = fert.kind === 'unknown' || fert.kind === 'unavailable' ? null : (fert.cost || 0);
     const unitCost = seedUnit == null || fertUnit == null ? null : seedUnit + fertUnit;
-    const planned = harvestOffsets(crop, group, plantDay, period, {...opts, location, day: plantDay, growthDays});
+    const planned = harvestOffsets(crop, group, plantDay, period, {...opts, location, day: plantDay, startDay: day, growthDays});
     const missedEgg = eggPurchaseMissed(crop, {...opts, day}, ownedSeeds);
     const plantingViable = planned.length > 0 && canGrowHere(crop, group, location) && crop.growth && crop.name !== 'Mixed Seeds' && !missedEgg;
     const useBudget = opts.capital != null || opts.maxTiles != null || opts.desired != null;
@@ -866,7 +894,7 @@
     GAME_VERSION, CHECKED_ON, crops, sourceDefs, sourceMap, sourceNotes, seedWiki,
     cropByName, selectSeedOffer, harvestOffsets, calculate, purchaseShops, ownedSeedCount,
     allocatePlants, fertilizerDefs, fertilizerOffer, defaultProfile, normalizeProfile,
-    boostedGrowthDays, lastSeasonDay, canGrowHere, yieldPerHarvest, unitRevenue,
+    boostedGrowthDays, lastSeasonDay, reportEndDay, canGrowHere, yieldPerHarvest, unitRevenue,
     eggShopOpen, eggPurchaseMissed, firstPlantDay, canAcquireSeeds, planCyclePlanting
   };
 });

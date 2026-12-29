@@ -2,7 +2,7 @@
 
 Vilken gröda ger bäst utfall den här säsongen med mina pengar, mina odlingsrutor och den arbetsinsats jag vill lägga?
 
-**Status** · Fas 1, fas 2, fas 3 och fas 4 är genomförda. Crops räknar med spelarens kapital, rutor, yrken, gödsel, odlingsplats och kassaflöde. Detaljvyn jämför förädling med samma skörd såld rå. Ledger i `web/ledger.js` är den enda kassan. Maskinkön delas mellan skördar. Food & Energy är oförändrad. GitHub är projektets huvudkälla. Sites uppdateras inte automatiskt.
+**Status** · Fas 1, fas 2, fas 3 och fas 4 är genomförda. Crops räknar med spelarens kapital, rutor, yrken, gödsel, odlingsplats och kassaflöde. Detaljvyn jämför förädling med samma skörd såld rå. Ledger i `web/ledger.js` är den enda kassan. Maskinkön delas mellan skördar. Utomhusodling stannar vid säsongsgränsen även när en längre horisont är vald. Food & Energy är oförändrad. GitHub är projektets huvudkälla. Sites uppdateras inte automatiskt.
 
 ## Starta lokalt
 

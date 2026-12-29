@@ -1,6 +1,6 @@
 # Acceptansfall
 
-T1–T4 körs med `node --test tests/economy.test.js`. T5–T6 körs med `node --test tests/ledger.test.js`. T7–T8 körs med `node --test tests/artisan.test.js`. Integration av förädling mot ledger körs med `node --test tests/integrate.test.js`. Granskningsrättelser för maskinkö, gratis lager och jordgubbar körs med `node --test tests/review-fixes.test.js`. Hela sviten: `node --test`. Använd normal kvalitet, inga bonusar och inga extra produkter om inget annat anges.
+T1–T4 körs med `node --test tests/economy.test.js`. T5–T6 körs med `node --test tests/ledger.test.js`. T7–T8 körs med `node --test tests/artisan.test.js`. Integration av förädling mot ledger körs med `node --test tests/integrate.test.js`. Granskningsrättelser för maskinkö, gratis lager och jordgubbar körs med `node --test tests/review-fixes.test.js`. Säsongsgräns med och utan 56 dagars horisont körs med `node --test tests/season-boundary.test.js`. Hela sviten: `node --test`. Använd normal kvalitet, inga bonusar och inga extra produkter om inget annat anges.
 
 | ID | Indata | Förväntat |
 |---|---|---|
@@ -23,5 +23,9 @@ T1–T4 körs med `node --test tests/economy.test.js`. T5–T6 körs med `node -
 | L1 | Parsnip reward, 15 önskade, 5 000 g | 15 gratisfrön förbrukas en gång, 1 skörd, 15 produkter, 525 g. |
 | L2 | Parsnip reward, 10 respektive 20 önskade | 10 önskade: två cykler, 15 produkter, 525 g. 20 önskade: 15 plantor, 1 skörd, 525 g. |
 | S1 | Jordgubbe vår dag 14, Egg Festival, 15 önskade, inget lager | Inget köp, ingen plantering, ingen skörd, ingen intäkt. Köp dag 13 och eget lager fungerar fortfarande. |
+| B1 | Yam, Farm, höst dag 18, 15 plantor, med och utan 56 dagars horisont | Skörd dag 28, kostnad 900 g, intäkt 2 400 g. Ingen omplantering. |
+| B2 | Yam, Farm, höst dag 19 och 20, med och utan 56 dagars horisont | Ingen sådd, kostnad, skörd eller intäkt. Orsak: hinner inte skördas. |
+| B3 | Corn sommar dag 20, flersäsong, och höst dag 20 | Första skörd dag 34. Höst dag 20 ger ingen vinterskörd. |
+| B4 | Yam, Greenhouse eller Ginger Island, höst dag 20, 56 dagar | Skörd dag 30, 40, 50, 60 och 70. Ingen sådd dag 70. |
 
 Kontrollera även att varje skördad enhet redovisas exakt en gång, att kassan aldrig finansierar köp med framtida intäkter och att slutsaldo = startkapital + inbetalningar − utbetalningar. Sannolikhetsvägda enheter får inte planteras eller bearbetas som fysiska bråkdelar.

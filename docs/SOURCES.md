@@ -96,6 +96,18 @@ Maskinkapacitet, kontrollerad 2026-12-29 mot samma 1.6-recept: Preserves Jar tar
 
 Ledger använder `firstPlantDay`, `canAcquireSeeds`, `eggPurchaseMissed` och `planCyclePlanting` i `web/economy.js`. Begränsat gratis lager förbrukas en gång. Efter vår dag 13 utan ägda jordgubbsfrön antas inget festival köp. Okänd anskaffningskostnad blir inte tyst gratis.
 
+## Säsongsgräns · verifierat 2026-12-29
+
+Spelversion 1.6. Kontrolldatum 2026-12-29.
+
+| Regel | Källa | Antagande |
+|---|---|---|
+| Utomhusgröda dör vid första otillåtna säsong, även om den är mogen | https://stardewvalleywiki.com/Crops | Säsongen har 28 dagar. Skörd på sista tillåtna dag räknas |
+| Rapportens slutdatum är fast för scenariot | PLAN.md, säsongsgräns | `horizonDays` räknas från scenariots startdag, inte från varje ny sådd |
+| Justerad växttid styr sista möjliga sådag | https://stardewvalleywiki.com/Speed-Gro | Samma `boostedGrowthDays` som fas 2 |
+| Greenhouse och Ginger Island ignorerar säsong | https://stardewvalleywiki.com/Greenhouse, https://stardewvalleywiki.com/Ginger_Island | Horisonten begränsar fortfarande sista skördedag |
+| Skördade varor kan förädlas och betalas efter säsongen | https://stardewvalleywiki.com/Preserves_Jar, https://stardewvalleywiki.com/Shipping | Betalning efter rapportens slut redovisas som `paidLater` |
+
 ## Speldata
 
 Börja med [Crops](https://stardewvalleywiki.com/Crops), [Parsnip Seeds](https://stardewvalleywiki.com/Parsnip_Seeds), [Farming](https://stardewvalleywiki.com/Farming), [Fertilizer](https://stardewvalleywiki.com/Fertilizer), [Shipping](https://stardewvalleywiki.com/Shipping) och [Artisan Goods](https://stardewvalleywiki.com/Artisan_Goods). Följ länkar till respektive gröda och maskin. Ange spelversion, URL och kontrolldatum per regel eller datagrupp. Prioritera verifierat spelbeteende vid konflikt.

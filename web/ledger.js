@@ -166,10 +166,7 @@
     const day = opts.day == null ? 1 : opts.day;
     const period = opts.period || 'season';
     const location = opts.location || 'farm';
-    if (opts.horizonDays) return day + opts.horizonDays - 1;
-    if (period === 'season' && location === 'farm') return 28;
-    if (period === 'season') return 28;
-    return Economy.lastSeasonDay(crop, group, period, {...opts, day, location});
+    return Economy.reportEndDay(crop, group, period, {...opts, day, location, period, group});
   }
 
   function planScenario(crop, opts) {
@@ -205,9 +202,7 @@
 
     const growthDays = Economy.boostedGrowthDays(crop, opts);
     const lastGrow = Economy.lastSeasonDay(crop, group, period, {...opts, day: startDay, location});
-    const periodEnd = period === 'first'
-      ? lastGrow
-      : periodEndDay(crop, group, {...opts, day: startDay, location, period, group});
+    const periodEnd = periodEndDay(crop, group, {...opts, day: startDay, location, period, group});
     const loopEnd = periodEnd + 1;
 
     let cash = unlimited ? Infinity : startingCapital;
@@ -348,7 +343,7 @@
       if (period === 'first' && plantedOnce) return false;
       if (!crop.growth || crop.name === 'Mixed Seeds') return false;
       if (!Economy.canGrowHere(crop, group, location)) return false;
-      const offsets = Economy.harvestOffsets(crop, group, day, period, {...opts, location, day, growthDays, group});
+      const offsets = Economy.harvestOffsets(crop, group, day, period, {...opts, location, day, startDay, growthDays, group});
       return offsets.length > 0;
     }
 
@@ -447,7 +442,7 @@
         plantsPlanted = plantedNow;
         firstCycleCost = totalCost == null ? 0 : totalCost;
       }
-      const offsets = Economy.harvestOffsets(crop, group, day, period, {...opts, location, day, growthDays, group});
+      const offsets = Economy.harvestOffsets(crop, group, day, period, {...opts, location, day, startDay, growthDays, group});
       nextHarvests = offsets.map((t) => day + t);
       return true;
     }
@@ -510,6 +505,8 @@
       skipReason = 'Grödan växer inte under vald säsong på gården.';
     } else if (Economy.eggPurchaseMissed(crop, {...opts, day: startDay, group}, remainingGift)) {
       skipReason = 'Inga jordgubbsfrön. Egg Festival var dag 13.';
+    } else if (!Economy.harvestOffsets(crop, group, firstPlantDay, period, {...opts, location, day: firstPlantDay, startDay, growthDays, group}).length) {
+      skipReason = 'Hinner inte skördas före periodens slut.';
     }
 
     let day = startDay;

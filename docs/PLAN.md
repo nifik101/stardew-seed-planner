@@ -1,17 +1,16 @@
 # Projektplan
 
-**Aktuellt** · Fas 1, fas 2, fas 3 och fas 4 genomförda. T1–T8 har körbara tester. Plant- och skördekalkylen ligger i `web/economy.js`. Kassaflödet ligger i den DOM-fria modulen `web/ledger.js`, som är den enda kassan. Förädlingen ligger i `web/artisan.js` och exporterar händelser utan egen saldomotor. Granskningsfynd i PR #3 är rättade: delad maskinkö, begränsat gratis lager och jordgubbars tillgänglighet. Åtgärda säsongsgränsen nedan före fas 5. Fas 5 återstår.
+**Aktuellt** · Fas 1, fas 2, fas 3 och fas 4 genomförda. T1–T8 har körbara tester. Plant- och skördekalkylen ligger i `web/economy.js`. Kassaflödet ligger i den DOM-fria modulen `web/ledger.js`, som är den enda kassan. Förädlingen ligger i `web/artisan.js` och exporterar händelser utan egen saldomotor. Granskningsfynd i PR #3 är rättade: delad maskinkö, begränsat gratis lager och jordgubbars tillgänglighet. Säsongsgränsen vid valfri kalkylperiod är rättad i båda motorerna. Fas 5 återstår.
 
-## Öppet inför merge av PR #3 – säsongsgräns vid valfri kalkylperiod
+## Säsongsgräns vid valfri kalkylperiod
 
-Reproducerat på 44649f6. På Farm med Yam, höst dag 20, 56 dagar och återinvestering ger economy.js skörd dag 30 och ledger.js dag 30, 40, 50, 60 och 70. Alla är ogiltiga. I lastSeasonDay går horizonDays förbi säsongskontrollen.
+Rättad efter reproduktion på 44649f6 och 082ebf5. Rapportens slutdatum är skilt från grödans sista möjliga skördedag. `horizonDays` förlänger rapportfönstret men låter inte utomhusgrödor växa in i en otillåten säsong. Varje sådd använder scenariots fasta startdag som horisontens början.
 
-- Separera rapportens slut från grödans sista möjliga skördedag. Använd ett fast slutdatum för hela scenariot. Kontrollera varje sådd och återväxt mot faktisk säsong och justerad växttid. Utomhus måste grödan överleva varje passerat säsongsskifte. En mogen planta som inte skördats förloras också vid första otillåtna säsong.
-- Testa båda motorerna med och utan 56 dagars horisont. Yam utan bonus på hösten dag 18 ger skörd dag 28. Dag 19 och 20 ger ingen sådd, kostnad, skörd eller intäkt. Ingen omplantering efter sista möjliga skörd.
-- Testa Corn i flersäsongsläge. Sommar dag 20 ger första skörd höst dag 6. Höst dag 20 får inte ge vinterskörd. Bevara odling över säsongsgränser i Greenhouse och på Ginger Island.
-- Redan skördade varor får förädlas och betalas efter säsongen. Rapportera framtida betalningar separat från periodens kassaflöde.
-
-[Källa – Stardew Valley Wiki, Crops](https://stardewvalleywiki.com/Crops)
+- Yam utan bonus på hösten dag 18 ger skörd dag 28, kostnad 900 g och intäkt 2 400 g, med och utan 56 dagars horisont. Dag 19 och 20 ger ingen sådd, kostnad, skörd eller intäkt. Orsaken är att grödan inte hinner skördas. Ingen omplantering efter sista möjliga skörd. Speed-Gro kortar Yam till 9 dagar, så dag 19 hinner dag 28 medan dag 20 fortfarande inte hinner.
+- Corn sommar dag 20 i flersäsongsläge ger första skörd dag 34, höst dag 6, och fortsätter till dag 54. Höst dag 20 ger ingen vinterskörd, med eller utan 56 dagars horisont.
+- Greenhouse och Ginger Island behåller Yam-skörd dag 30, 40, 50, 60 och 70 vid höst dag 20 och 56 dagars horisont. Ingen extra sådd dag 70.
+- Redan skördad Yam dag 28 får förädlas och betalas efter säsongen. Leveranslåda ger `paidLater` 2 400 g. Med 56 dagars rapportfönster räknas förädlingsbetalning dag 30 inom perioden.
+- **Status 2026-12-29** · `node --test tests/season-boundary.test.js`: 13 tester, 0 fel. Hela sviten `node --test`: 123 tester, 0 fel. Källregel: [Crops](https://stardewvalleywiki.com/Crops), spelversion 1.6, kontroll 2026-12-29. Crops-vyn döljer horisontfältet på Farm, så 56-dagarsfallet på Farm är verifierat i motorerna. I vyn ger Yam dag 20 på Farm ingen skörd och texten ”Hinner inte skördas före periodens slut.” Yam dag 18 ger skörd dag 28, 900 g och 2 400 g. Greenhouse med horisont 56 ger fem skördar och 4 500 g. Sites är oförändrad.
 
 **Mål** · Inför och under en säsong ska spelaren kunna jämföra realistiska alternativ, se när pengarna blir tillgängliga och bedöma arbetsinsatsen. Visa både enkel direktförsäljning och effekten av att förädla en del av skörden.
 
