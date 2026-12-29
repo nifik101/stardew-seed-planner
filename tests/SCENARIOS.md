@@ -1,6 +1,6 @@
 # Acceptansfall
 
-Specifikation för kommande tester. Ej körda mot en ny motor. Använd normal kvalitet, inga bonusar och inga extra produkter om inget annat anges.
+T1–T3 körs med `node --test tests/economy.test.js`. T4–T8 är specifikation för senare faser. Använd normal kvalitet, inga bonusar och inga extra produkter om inget annat anges.
 
 | ID | Indata | Förväntat |
 |---|---|---|
