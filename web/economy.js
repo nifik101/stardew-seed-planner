@@ -649,6 +649,7 @@
     let usedPaid = false;
     let usedFree = false;
     let revenueKnown = true;
+    let firstCycleCost = 0;
     const cycles = plantingViable && budgetPlants > 0
       ? (crop.regrow ? (planned.length ? 1 : 0) : planned.length)
       : 0;
@@ -675,7 +676,12 @@
       if (plantedNow <= 0) break;
       if (!crop.regrow) dates.push(planned[i]);
       else planned.forEach((t) => dates.push(t));
-      if (i === 0) plantsPlanted = plantedNow;
+      if (i === 0) {
+        plantsPlanted = plantedNow;
+        const seedSpend = paidNow * (paidPrice || 0);
+        const fertSpend = fertUnit != null ? fertUnit * plantedNow : 0;
+        firstCycleCost = seedSpend + fertSpend;
+      }
       plantsActual = Math.max(plantsActual, plantedNow);
       const harvestCount = crop.regrow ? planned.length : 1;
       unitsGuaranteed += harvestCount * crop.yieldCount * plantedNow;
@@ -725,10 +731,10 @@
       skipReason = 'Otillräckligt kapital för minsta planteringsköp.';
     } else if (harvests === 0) skipReason = 'Inga plantor ryms inom kapital, rutor eller önskat antal.';
     const capitalSnapshot = opts.capital;
-    const initialCost = plantingViable && harvests ? (suggested.cost || 0) : 0;
-    const moneyLeft = plantingViable && harvests
-      ? suggested.moneyLeft
-      : (capitalSnapshot == null ? null : capitalSnapshot);
+    const initialCost = plantingViable && harvests ? firstCycleCost : 0;
+    const moneyLeft = capitalSnapshot == null
+      ? null
+      : (plantingViable && harvests ? capitalSnapshot - initialCost : capitalSnapshot);
     return {
       ...crop,
       group, harvests, units, unitsGuaranteed, normalUnits, goldUnits, plants, desired, plantsPlanted: plantsPlanted || plants, quality, outcome,

@@ -437,6 +437,20 @@ describe('review: revenue and limited inventory', () => {
     assert.equal(r.plants, 15);
     assert.equal(r.fertilizerCost, 1500);
   });
+
+  it('first purchase and money left use first-cycle actual plants, not suggested 20', () => {
+    const r = calc('Parsnip', {
+      group: 'S', day: 15, period: 'first', plants: 20, desired: 20, quality: 0,
+      source: 'reward', capital: 4000, maxTiles: 20,
+      fertilizer: 'basic', year: 1, qualityMode: 'normal'
+    });
+    assert.equal(r.plants, 15);
+    assert.equal(r.fertilizerCost, 1500);
+    assert.equal(r.cost, 1500);
+    assert.equal(r.initialCost, 1500);
+    assert.equal(r.moneyLeft, 2500);
+    assert.ok(r.moneyLeft >= 0);
+  });
 });
 
 describe('review: zero capital and unharvestable crops', () => {
