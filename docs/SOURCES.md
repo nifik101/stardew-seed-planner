@@ -57,6 +57,21 @@ Spelversion 1.6. Kontrolldatum 2026-12-29.
 | Greenhouse 120 rutor, alla säsonger | https://stardewvalleywiki.com/Greenhouse | Horisont valfri |
 | Ginger Island ignorerar säsong, 777 rutor på huvudfältet | https://stardewvalleywiki.com/Ginger_Island | Bevattnade rutor är inte modellerade |
 
+## Fas 3 · verifierat 2026-12-29
+
+Spelversion 1.6. Kontrolldatum 2026-12-29. Kassaflödet räknas i `web/ledger.js` från en händelselista. `web/economy.js` förblir kalkylen för plantor, tillväxt och skörd.
+
+| Regel | Källa | Antagande |
+|---|---|---|
+| Leveranslådan betalar efter sömn, nästa morgon | https://stardewvalleywiki.com/Shipping | Skörd dag N ger betalning dag N+1. Samma pris som hos handlare |
+| Handlare betalar direkt | https://stardewvalleywiki.com/Shipping, https://stardewvalleywiki.com/Pierre%27s_General_Store | Direktförsäljning betalar samma dag som skörden |
+| T5 direkt betalning, återinvestering på | tests/SCENARIOS.md | Parsnip 4 dagar, Pierre 20 g, normal kvalitet 35 g. Ingen sådd dag 25 eftersom nästa skörd inte ryms |
+| T6 tom kassa efter första köpet | tests/SCENARIOS.md | Dag 5 finns ingen inbetalning. Sådd kräver faktisk kassa, inte kommande intäkt |
+| Slutsaldo | PLAN.md fas 3 | Startkapital + inbetalningar − utbetalningar. Sannolik extra skörd säljs inte som bråkdel |
+| Arbetsdagar | PLAN.md fas 3 | Sådd, skörd och omplantering. Vattning räknas inte |
+
+Pierre antas kunna sälja frön alla dagar. Onsdagsstängt och öppettider ingår inte. Delvis omplantering samma dag som skörd använder bara den kassa som redan finns.
+
 ## Speldata
 
 Börja med [Crops](https://stardewvalleywiki.com/Crops), [Parsnip Seeds](https://stardewvalleywiki.com/Parsnip_Seeds), [Farming](https://stardewvalleywiki.com/Farming), [Fertilizer](https://stardewvalleywiki.com/Fertilizer), [Shipping](https://stardewvalleywiki.com/Shipping) och [Artisan Goods](https://stardewvalleywiki.com/Artisan_Goods). Följ länkar till respektive gröda och maskin. Ange spelversion, URL och kontrolldatum per regel eller datagrupp. Prioritera verifierat spelbeteende vid konflikt.

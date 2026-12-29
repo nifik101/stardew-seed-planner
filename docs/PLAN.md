@@ -1,6 +1,6 @@
 # Projektplan
 
-**Aktuellt** · Fas 1 och fas 2 genomförda. T1–T4 har körbara tester. Beräkningen ligger i `web/economy.js`, skild från DOM. Nästa steg är fas 3. Fas 3–5 återstår.
+**Aktuellt** · Fas 1, fas 2 och fas 3 genomförda. T1–T6 har körbara tester. Plant- och skördekalkylen ligger i `web/economy.js`. Kassaflödet ligger i den DOM-fria modulen `web/ledger.js`. Nästa steg är fas 4. Fas 4–5 återstår.
 
 **Mål** · Inför och under en säsong ska spelaren kunna jämföra realistiska alternativ, se när pengarna blir tillgängliga och bedöma arbetsinsatsen. Visa både enkel direktförsäljning och effekten av att förädla en del av skörden.
 
@@ -29,6 +29,8 @@ Ordningen och beräkningsprinciperna nedan är initiala tekniska förslag. Budge
 - Återinvestering av/på. Ange om intäkter får finansiera nya köp. Visa när en plan saknar pengar. Återplantera endast när nästa skörd ryms och respektera lediga rutor, lager och betalningsdag.
 - Klick på en gröda öppnar kort med investering, intäkter, nettovinst, ROI, slutsaldo och första återbetalningsdag. Visa saldokurva med in- och utbetalningar samt kalender för sådd, skörd och omplantering. Summera arbetsdagar och antal åtgärder. Kontrollera T5–T6.
 - Visa separat vad som betalats inom perioden och vad som kommer senare. Samma händelser ska ge identiska belopp i tabell, kort, graf och kalender.
+- **Status 2026-12-29** · Genomförd. `node --test`: 61 tester, 0 fel. T5: skörd dag 5, 9, 13, 17, 21, 25; sex köp; utgifter 12 000; intäkter 21 000; netto 9 000; slutsaldo 11 000; ROI 75 %; ingen ny sådd dag 25. T6: leveranslåda ger ingen betalning dag 5; nästa sådd tidigast dag 6; återinvestering av ger inget nytt köp. Crops och Food & Energy kontrollerade i webbläsare. Sites är oförändrad. Fas 4 är inte påbörjad.
+- **Kvar efter fas 3** · Pierre stänger onsdagar och efter 17:00; det är inte modellerat. Delad omplantering samma dag som kvarvarande kassa räcker till färre plantor än önskat, medan resten väntar på nästa inbetalning, fylls inte på automatiskt nästa morgon. Befintlig `calculate()` i `web/economy.js` är kvar för fas 1–2-testerna; vyn läser `planScenario`. Förädling hör till fas 4.
 
 ## 4. Förädling och maskinkö
 
