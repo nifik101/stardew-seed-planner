@@ -1,6 +1,6 @@
 # Projektplan
 
-**Aktuellt** · Fas 1, fas 2 och fas 3 genomförda. T1–T6 har körbara tester. Plant- och skördekalkylen ligger i `web/economy.js`. Kassaflödet ligger i den DOM-fria modulen `web/ledger.js`. Nästa steg är fas 4. Fas 4–5 återstår.
+**Aktuellt** · Fas 1, fas 2, fas 3 och fas 4 genomförda. T1–T8 har körbara tester. Plant- och skördekalkylen ligger i `web/economy.js`. Kassaflödet ligger i den DOM-fria modulen `web/ledger.js`, som är den enda kassan. Förädlingen ligger i `web/artisan.js` och exporterar händelser utan egen saldomotor. Nästa steg är fas 5. Fas 5 återstår.
 
 **Mål** · Inför och under en säsong ska spelaren kunna jämföra realistiska alternativ, se när pengarna blir tillgängliga och bedöma arbetsinsatsen. Visa både enkel direktförsäljning och effekten av att förädla en del av skörden.
 
@@ -29,14 +29,16 @@ Ordningen och beräkningsprinciperna nedan är initiala tekniska förslag. Budge
 - Återinvestering av/på. Ange om intäkter får finansiera nya köp. Visa när en plan saknar pengar. Återplantera endast när nästa skörd ryms och respektera lediga rutor, lager och betalningsdag.
 - Klick på en gröda öppnar kort med investering, intäkter, nettovinst, ROI, slutsaldo och första återbetalningsdag. Visa saldokurva med in- och utbetalningar samt kalender för sådd, skörd och omplantering. Summera arbetsdagar och antal åtgärder. Kontrollera T5–T6.
 - Visa separat vad som betalats inom perioden och vad som kommer senare. Samma händelser ska ge identiska belopp i tabell, kort, graf och kalender.
-- **Status 2026-12-29** · Genomförd. `node --test`: 61 tester, 0 fel. T5: skörd dag 5, 9, 13, 17, 21, 25; sex köp; utgifter 12 000; intäkter 21 000; netto 9 000; slutsaldo 11 000; ROI 75 %; ingen ny sådd dag 25. T6: leveranslåda ger ingen betalning dag 5; nästa sådd tidigast dag 6; återinvestering av ger inget nytt köp. Crops och Food & Energy kontrollerade i webbläsare. Sites är oförändrad. Fas 4 är inte påbörjad.
-- **Kvar efter fas 3** · Pierre stänger onsdagar och efter 17:00; det är inte modellerat. Delad omplantering samma dag som kvarvarande kassa räcker till färre plantor än önskat, medan resten väntar på nästa inbetalning, fylls inte på automatiskt nästa morgon. Befintlig `calculate()` i `web/economy.js` är kvar för fas 1–2-testerna; vyn läser `planScenario`. Förädling hör till fas 4.
+- **Status 2026-12-29** · Genomförd och omverifierad efter integration med fas 4. `node --test tests/ledger.test.js`: 11 tester, 0 fel. T5: skörd dag 5, 9, 13, 17, 21, 25; sex köp; utgifter 12 000; intäkter 21 000; netto 9 000; slutsaldo 11 000; ROI 75 %; ingen ny sådd dag 25. T6: leveranslåda ger ingen betalning dag 5; nästa sådd tidigast dag 6; återinvestering av ger inget nytt köp. 0 % förädling behåller T5-beloppen. Crops och Food & Energy kontrollerade i webbläsare. Sites är oförändrad.
+- **Kvar efter fas 3** · Pierre stänger onsdagar och efter 17:00; det är inte modellerat. Delad omplantering samma dag som kvarvarande kassa räcker till färre plantor än önskat, medan resten väntar på nästa inbetalning, fylls inte på automatiskt nästa morgon. Befintlig `calculate()` i `web/economy.js` är kvar för fas 1–2-testerna; vyn läser `planScenario`.
 
 ## 4. Förädling och maskinkö
 
 - Jämför alltid med samma skörd såld rå. Börja med Potato och Preserves Jar. Utöka till Keg, Dehydrator och Cask för giltiga produkter. Fertilizer påverkar odlingen före skörd.
 - Synkronisera slider 0–100 % och heltalsfält per skörd. Visa faktiskt antal, resterande råvaror och avrundning. Ta hänsyn till kvalitet, receptstorlek, antal maskiner, arbetstid i spelet och kö. Ange hur ofullständiga satser hanteras.
 - Egen kalender för start, färdig produkt, hämtning och betalning. Visa fördröjd likviditet, merintäkt, extra nettovinst och vinst per maskindag. Låt intäkter påverka framtida köp först när de är tillgängliga. Visa jämförelse med och utan återinvestering när nästa skörd påverkas. Kontrollera T7–T8.
+- **Status 2026-12-29** · Genomförd och integrerad med fas 3. Förädlingen ligger i `web/artisan.js`, skild från DOM och utan egen saldomotor. Ledger tar emot förädlingshändelser och är den enda kassan. T7: 20 potatisar, 25/40/60 % och antal 5/8/12 ger 5/8/12 förädlade och 15/12/8 råa; 0 % är råscenariot; 100 % ger ingen direkt råintäkt. T8: färdigt efter 2, 4, 6 dygn i grupper 2, 2, 1; dag 4 återstår 1; merintäkt 600 g. Varje skördad enhet redovisas en gång, rå eller förädlad. Förädlingsintäkt finansierar nya köp först när betalningen är mottagen, samma regler som direktförsäljning och leveranslåda. Tabell, kort, graf och kalender läser samma händelser. `node --test tests/artisan.test.js`: 20 tester, 0 fel. `node --test tests/integrate.test.js`: 6 tester, 0 fel. Hela sviten `node --test`: 87 tester, 0 fel. Potato med Preserves Jar och Food & Energy kontrollerade i webbläsare. Sites är oförändrad.
+- **Kvar efter fas 4** · Maskintider räknas från inläggning 06:00. Arbetstid 10 minuter per sats är ett antagande. Blandad och automatisk kvalitet förädlas som normala fysiska enheter. Cask-kedjan använder samma maskinantal för vin och lagring. Maskinkostnad, vinägerns Artisan-bonus och Juice som inte kan tappas är avgränsade. Maskinkön delas inte mellan skördar; varje skördetillfälle startar en egen kö.
 
 ## 5. Visuell slutbearbetning
 

@@ -2,10 +2,13 @@
   const economy = typeof module === 'object' && module.exports
     ? require('./economy.js')
     : root.CropEconomy;
-  const api = factory(economy);
+  const artisan = typeof module === 'object' && module.exports
+    ? require('./artisan.js')
+    : root.CropArtisan;
+  const api = factory(economy, artisan);
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CropLedger = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Economy) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Economy, Artisan) {
   'use strict';
 
   // Game version 1.6. Cash rules checked 2026-12-29.
@@ -101,7 +104,8 @@
     let actionCount = 0;
     let plants = 0;
     for (const event of events) {
-      if (event.eventType === 'plant' || event.eventType === 'harvest' || event.eventType === 'replant') {
+      if (event.eventType === 'plant' || event.eventType === 'harvest' || event.eventType === 'replant'
+        || event.eventType === 'processStart' || event.eventType === 'pickup') {
         workDays.add(event.day);
         actionCount += 1;
       }
@@ -176,7 +180,16 @@
     const desired = opts.desired != null ? opts.desired : (opts.plants == null ? 1 : opts.plants);
     const location = opts.location || 'farm';
     const sellMethod = opts.sellMethod === 'shipping' ? 'shipping' : 'direct';
+    const artisanSale = opts.artisanSale === 'shipping' || opts.artisanSale === 'direct'
+      ? opts.artisanSale
+      : sellMethod;
     const reinvest = opts.reinvest !== false && opts.reinvest !== 'false' && opts.reinvest !== 'off';
+    const processCount = opts.processCount == null || opts.processCount === ''
+      ? null
+      : Math.max(0, Math.floor(Number(opts.processCount) || 0));
+    const processPercent = opts.processPercent == null ? 0 : Number(opts.processPercent) || 0;
+    const artisanMachine = opts.artisanMachine || 'preservesJar';
+    const artisanMachines = Math.max(1, Math.floor(Number(opts.artisanMachines) || 1));
     const qualityMode = opts.qualityMode || 'manual';
     const unlimited = opts.capital == null;
     const startingCapital = unlimited ? null : Number(opts.capital);
@@ -219,6 +232,7 @@
     const plantDayList = [];
     const harvestDayList = [];
     const pendingPayments = [];
+    const pendingArtisan = [];
 
     function spendable() {
       if (unlimited) return Infinity;
@@ -242,6 +256,90 @@
       for (let i = pendingPayments.length - 1; i >= 0; i--) {
         if (pendingPayments[i].day === day) pendingPayments.splice(i, 1);
       }
+    }
+
+    function flushArtisan(day) {
+      pendingArtisan.sort((a, b) => a.day - b.day || a._order - b._order);
+      while (pendingArtisan.length && pendingArtisan[0].day === day) {
+        const event = pendingArtisan.shift();
+        delete event._order;
+        events.push(event);
+        if (event.eventType === 'payment' && !unlimited && event.amount != null) cash += event.amount;
+      }
+    }
+
+    function processHarvest(day, harvest, qty, saleEach) {
+      if (!Artisan || qty <= 0) return false;
+      const requested = processCount != null
+        ? Math.min(qty, processCount)
+        : Artisan.countFromPercent(qty, processPercent);
+      if (requested <= 0) return false;
+      const machines = Artisan.machinesFor(crop.name);
+      if (!machines.length) return false;
+      const machine = machines.includes(artisanMachine) ? artisanMachine : machines[0];
+      const quality = qualityMode === 'manual' && Number(opts.quality) === 100 && crop.goldGame != null
+        ? 'gold'
+        : 'normal';
+      const rawPrice = crop.yieldCount ? saleEach / crop.yieldCount : saleEach;
+      const result = Artisan.compareHarvest({
+        scenarioId: scenarioId + '-h' + harvestDayList.length,
+        crop: crop.name,
+        units: qty,
+        guaranteedUnits: qty,
+        count: requested,
+        machine,
+        machineCount: artisanMachines,
+        harvestDay: day,
+        saleMode: artisanSale,
+        quality,
+        profession5: opts.profession5,
+        profession10: opts.profession10,
+        farming: opts.farming,
+        fertilizer: opts.fertilizer,
+        caskQuality: opts.artisanCask || opts.caskQuality || 'gold',
+        rawPrice
+      });
+      if (!result.processedUnits) return false;
+      const idMap = {};
+      result.events.forEach((src, index) => {
+        seq += 1;
+        const id = scenarioId + '#' + seq;
+        idMap[src.id] = id;
+        const rawProduct = src.product == null && (src.eventType === 'sell' || src.eventType === 'payment' || src.eventType === 'ship');
+        const deps = (src.dependencies || []).map((dep) => idMap[dep] || dep);
+        if (src.eventType === 'sell' && rawProduct) deps.unshift(harvest.id);
+        if (src.eventType === 'processStart') deps.unshift(harvest.id);
+        let eventType = src.eventType;
+        let eventDay = src.day;
+        let source = src.source;
+        let destination = src.destination;
+        if (rawProduct && src.eventType === 'sell') {
+          eventType = sellMethod === 'shipping' ? 'ship' : 'sell';
+          destination = sellMethod === 'shipping' ? 'shipping-bin' : 'merchant';
+        }
+        if (rawProduct && src.eventType === 'payment') {
+          eventDay = sellMethod === 'shipping' ? day + 1 : day;
+          source = sellMethod === 'shipping' ? 'shipping-bin' : 'merchant';
+        }
+        const event = makeEvent({
+          id,
+          scenarioId,
+          day: eventDay,
+          eventType,
+          crop: crop.name,
+          product: rawProduct ? crop.name : src.product,
+          quantity: src.quantity,
+          quality: src.quality,
+          amount: src.amount,
+          batch: src.batch == null ? harvest.batch : String(src.batch),
+          source,
+          destination,
+          dependencies: deps
+        });
+        event._order = index;
+        pendingArtisan.push(event);
+      });
+      return true;
     }
 
     function canPlantOn(day) {
@@ -407,6 +505,14 @@
       harvestDayList.push(day);
       const fert = Economy.fertilizerOffer({...opts, group, day: plantDayList[plantDayList.length - 1] || startDay});
       const saleEach = Economy.unitRevenue(crop, {...opts, quality: opts.quality == null ? 0 : opts.quality, qualityMode}, fertLevelOf(fert), crop.yieldCount);
+      if (processHarvest(day, harvest, qty, saleEach)) {
+        nextHarvests = nextHarvests.filter((d) => d !== day);
+        if (!crop.regrow || nextHarvests.length === 0) {
+          occupied = false;
+          plantsInGround = 0;
+        }
+        return;
+      }
       const saleAmount = plantsInGround * saleEach;
       const saleType = sellMethod === 'shipping' ? 'ship' : 'sell';
       const sale = add({
@@ -444,16 +550,29 @@
       skipReason = 'Grödan växer inte under vald säsong på gården.';
     }
 
-    for (let day = startDay; day <= loopEnd; day++) {
+    let day = startDay;
+    let guard = 0;
+    while ((day <= loopEnd || pendingPayments.length || pendingArtisan.length) && guard < 400) {
+      guard += 1;
       collectDuePayments(day);
-      if (day > periodEnd) continue;
-      harvestIfDue(day);
-      if (!skipReason) tryPlant(day);
+      flushArtisan(day);
+      if (day <= periodEnd) {
+        harvestIfDue(day);
+        flushArtisan(day);
+        if (!skipReason) tryPlant(day);
+      }
+      day += 1;
     }
-    collectDuePayments(loopEnd + 1);
     while (pendingPayments.length) {
       const payment = pendingPayments.shift();
       pay(payment.day, payment);
+    }
+    pendingArtisan.sort((a, b) => a.day - b.day || a._order - b._order);
+    while (pendingArtisan.length) {
+      const event = pendingArtisan.shift();
+      delete event._order;
+      events.push(event);
+      if (event.eventType === 'payment' && !unlimited && event.amount != null) cash += event.amount;
     }
 
     const totals = summarize(events, startingCapital, periodEnd);
