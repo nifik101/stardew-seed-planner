@@ -57,6 +57,57 @@ Spelversion 1.6. Kontrolldatum 2026-12-29.
 | Greenhouse 120 rutor, alla säsonger | https://stardewvalleywiki.com/Greenhouse | Horisont valfri |
 | Ginger Island ignorerar säsong, 777 rutor på huvudfältet | https://stardewvalleywiki.com/Ginger_Island | Bevattnade rutor är inte modellerade |
 
+## Fas 3 · verifierat 2026-12-29
+
+Spelversion 1.6. Kontrolldatum 2026-12-29. Kassaflödet räknas i `web/ledger.js` från en händelselista. `web/economy.js` förblir kalkylen för plantor, tillväxt och skörd.
+
+| Regel | Källa | Antagande |
+|---|---|---|
+| Leveranslådan betalar efter sömn, nästa morgon | https://stardewvalleywiki.com/Shipping | Skörd dag N ger betalning dag N+1. Samma pris som hos handlare |
+| Handlare betalar direkt | https://stardewvalleywiki.com/Shipping, https://stardewvalleywiki.com/Pierre%27s_General_Store | Direktförsäljning betalar samma dag som skörden |
+| T5 direkt betalning, återinvestering på | tests/SCENARIOS.md | Parsnip 4 dagar, Pierre 20 g, normal kvalitet 35 g. Ingen sådd dag 25 eftersom nästa skörd inte ryms |
+| T6 tom kassa efter första köpet | tests/SCENARIOS.md | Dag 5 finns ingen inbetalning. Sådd kräver faktisk kassa, inte kommande intäkt |
+| Slutsaldo | PLAN.md fas 3 | Startkapital + inbetalningar − utbetalningar. Sannolik extra skörd säljs inte som bråkdel |
+| Arbetsdagar | PLAN.md fas 3 | Sådd, skörd och omplantering. Vattning räknas inte |
+
+Pierre antas kunna sälja frön alla dagar. Onsdagsstängt och öppettider ingår inte. Delvis omplantering samma dag som skörd använder bara den kassa som redan finns.
+
+## Fas 4 · verifierat 2026-12-29
+
+Spelversion 1.6. Kontrolldatum 2026-12-29. Förädlingen ligger i `web/artisan.js`. Inga tredjepartsvärden är importerade.
+
+| Regel | Källa | Antagande |
+|---|---|---|
+| Preserves Jar: grönsak → Pickles, frukt → Jelly, 4000m, 2 × bas + 50 | https://stardewvalleywiki.com/Preserves_Jar, https://stardewvalleywiki.com/Pickles | Insatsens kvalitet påverkar inte produkten. Inläggning 06:00 ger färdig dag +2 |
+| Keg: grönsak → Juice 6000m, floor(2,25 × bas); frukt → vin 10000m, 3 × bas | https://stardewvalleywiki.com/Keg, https://stardewvalleywiki.com/Juice, https://stardewvalleywiki.com/Wine, https://stardewvalleywiki.com/Module:Calcsellprice | Wheat → Beer 200 g, Hops → Pale Ale 300 g, Tea Leaves → Green Tea 100 g, Unmilled Rice → 2 Vinegar à 100 g, Coffee Bean 5 → Coffee 150 g |
+| Dehydrator: 5 frukter, 1750m, floor(7,5 × bas) + 25; russin 600 g | https://stardewvalleywiki.com/Dehydrator, https://stardewvalleywiki.com/Dried_Fruit, https://stardewvalleywiki.com/Raisins | Samma typ och kvalitet. Rest under 5 säljs rå |
+| Cask endast källare: vin 14/28/56, öl 7/14/28, Pale Ale 9/17/34 dagar | https://stardewvalleywiki.com/Cask | Juice kan inte lagras. Standardmål guld |
+| Artisan +40 %, Coffee undantas | https://stardewvalleywiki.com/Artisan_Goods, https://stardewvalleywiki.com/Coffee | Coffee säljs via leveranslåda. Vinägerns Artisan-bonus är inte separat bekräftad på varusidan |
+| Direktförsäljning betalar samma dag, leveranslåda nästa morgon | https://stardewvalleywiki.com/Shipping | Hämtning samma dag som produkten är klar |
+| Potatis 80 g, Pickles 210 g, Juice 180 g | https://stardewvalleywiki.com/Potato, https://stardewvalleywiki.com/Vegetables | Normal kvalitet utan yrke |
+| Gödsel påverkar odling, inte maskin | fas 2-källor | Samma recept och tid oavsett gödsel |
+| Arbetstid per sats | — | 10 spelminuter per sats är ett kalkylantagande, inte ett wiki-värde |
+
+## Fas 3–4 · integration
+
+Ledger i `web/ledger.js` är den enda kassan. `web/artisan.js` exporterar händelser och har ingen egen saldomotor. Rå försäljning och förädlad produkt använder samma betalningsregler: direktförsäljning samma dag, leveranslåda nästa morgon. Förädlingsintäkt får finansiera nya köp först när betalningen är mottagen. Varje skördad enhet säljs rå eller går till maskin, inte båda.
+
+Maskinkapacitet, kontrollerad 2026-12-29 mot samma 1.6-recept: Preserves Jar tar 4000 spelminuter. Inläggning 06:00 ger färdig produkt två dagar senare. En maskin är upptagen tills jobbet är klart och kan inte starta ett överlappande jobb. Kön delas mellan skördar och fortsätter efter dag 28. Ofärdigt lager vid periodens slut redovisas separat från betald intäkt. Med en jar som startar dag 7 hinner 10 potatisprodukter bli klara till dag 28.
+
+Ledger använder `firstPlantDay`, `canAcquireSeeds`, `eggPurchaseMissed` och `planCyclePlanting` i `web/economy.js`. Begränsat gratis lager förbrukas en gång. Efter vår dag 13 utan ägda jordgubbsfrön antas inget festival köp. Okänd anskaffningskostnad blir inte tyst gratis.
+
+## Säsongsgräns · verifierat 2026-12-29
+
+Spelversion 1.6. Kontrolldatum 2026-12-29.
+
+| Regel | Källa | Antagande |
+|---|---|---|
+| Utomhusgröda dör vid första otillåtna säsong, även om den är mogen | https://stardewvalleywiki.com/Crops | Säsongen har 28 dagar. Skörd på sista tillåtna dag räknas |
+| Rapportens slutdatum är fast för scenariot | PLAN.md, säsongsgräns | `horizonDays` räknas från scenariots startdag, inte från varje ny sådd |
+| Justerad växttid styr sista möjliga sådag | https://stardewvalleywiki.com/Speed-Gro | Samma `boostedGrowthDays` som fas 2 |
+| Greenhouse och Ginger Island ignorerar säsong | https://stardewvalleywiki.com/Greenhouse, https://stardewvalleywiki.com/Ginger_Island | Horisonten begränsar fortfarande sista skördedag |
+| Skördade varor kan förädlas och betalas efter säsongen | https://stardewvalleywiki.com/Preserves_Jar, https://stardewvalleywiki.com/Shipping | Betalning efter rapportens slut redovisas som `paidLater` |
+
 ## Speldata
 
 Börja med [Crops](https://stardewvalleywiki.com/Crops), [Parsnip Seeds](https://stardewvalleywiki.com/Parsnip_Seeds), [Farming](https://stardewvalleywiki.com/Farming), [Fertilizer](https://stardewvalleywiki.com/Fertilizer), [Shipping](https://stardewvalleywiki.com/Shipping) och [Artisan Goods](https://stardewvalleywiki.com/Artisan_Goods). Följ länkar till respektive gröda och maskin. Ange spelversion, URL och kontrolldatum per regel eller datagrupp. Prioritera verifierat spelbeteende vid konflikt.

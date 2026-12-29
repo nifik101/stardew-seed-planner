@@ -1,6 +1,16 @@
 # Projektplan
 
-**Aktuellt** · Fas 1 och fas 2 genomförda. T1–T4 har körbara tester. Beräkningen ligger i `web/economy.js`, skild från DOM. Nästa steg är fas 3. Fas 3–5 återstår.
+**Aktuellt** · Fas 1, fas 2, fas 3 och fas 4 genomförda. T1–T8 har körbara tester. Plant- och skördekalkylen ligger i `web/economy.js`. Kassaflödet ligger i den DOM-fria modulen `web/ledger.js`, som är den enda kassan. Förädlingen ligger i `web/artisan.js` och exporterar händelser utan egen saldomotor. Granskningsfynd i PR #3 är rättade: delad maskinkö, begränsat gratis lager och jordgubbars tillgänglighet. Säsongsgränsen vid valfri kalkylperiod är rättad i båda motorerna. Nästa steg är fas 5. Visa periodens kassaflöde separat från prognosen för vinst och ROI. Kontrollera i webbläsaren att 15 Potato, 5 000 g, vår dag 1, 100 % förädling, en Preserves Jar och direktbetalning ger −900 g under våren och 9 600 g i slutvinst med nuvarande tvådagarsmodell.
+
+## Säsongsgräns vid valfri kalkylperiod
+
+Rättad efter reproduktion på 44649f6 och 082ebf5. Rapportens slutdatum är skilt från grödans sista möjliga skördedag. `horizonDays` förlänger rapportfönstret men låter inte utomhusgrödor växa in i en otillåten säsong. Varje sådd använder scenariots fasta startdag som horisontens början.
+
+- Yam utan bonus på hösten dag 18 ger skörd dag 28, kostnad 900 g och intäkt 2 400 g, med och utan 56 dagars horisont. Dag 19 och 20 ger ingen sådd, kostnad, skörd eller intäkt. Orsaken är att grödan inte hinner skördas. Ingen omplantering efter sista möjliga skörd. Speed-Gro kortar Yam till 9 dagar, så dag 19 hinner dag 28 medan dag 20 fortfarande inte hinner.
+- Corn sommar dag 20 i flersäsongsläge ger första skörd dag 34, höst dag 6, och fortsätter till dag 54. Höst dag 20 ger ingen vinterskörd, med eller utan 56 dagars horisont.
+- Greenhouse och Ginger Island behåller Yam-skörd dag 30, 40, 50, 60 och 70 vid höst dag 20 och 56 dagars horisont. Ingen extra sådd dag 70.
+- Redan skördad Yam dag 28 får förädlas och betalas efter säsongen. Leveranslåda ger `paidLater` 2 400 g. Med 56 dagars rapportfönster räknas förädlingsbetalning dag 30 inom perioden.
+- **Status 2026-12-29** · `node --test tests/season-boundary.test.js`: 13 tester, 0 fel. Hela sviten `node --test`: 123 tester, 0 fel. Källregel: [Crops](https://stardewvalleywiki.com/Crops), spelversion 1.6, kontroll 2026-12-29. Crops-vyn döljer horisontfältet på Farm, så 56-dagarsfallet på Farm är verifierat i motorerna. I vyn ger Yam dag 20 på Farm ingen skörd och texten ”Hinner inte skördas före periodens slut.” Yam dag 18 ger skörd dag 28, 900 g och 2 400 g. Greenhouse med horisont 56 ger fem skördar och 4 500 g. Sites är oförändrad.
 
 **Mål** · Inför och under en säsong ska spelaren kunna jämföra realistiska alternativ, se när pengarna blir tillgängliga och bedöma arbetsinsatsen. Visa både enkel direktförsäljning och effekten av att förädla en del av skörden.
 
@@ -29,12 +39,16 @@ Ordningen och beräkningsprinciperna nedan är initiala tekniska förslag. Budge
 - Återinvestering av/på. Ange om intäkter får finansiera nya köp. Visa när en plan saknar pengar. Återplantera endast när nästa skörd ryms och respektera lediga rutor, lager och betalningsdag.
 - Klick på en gröda öppnar kort med investering, intäkter, nettovinst, ROI, slutsaldo och första återbetalningsdag. Visa saldokurva med in- och utbetalningar samt kalender för sådd, skörd och omplantering. Summera arbetsdagar och antal åtgärder. Kontrollera T5–T6.
 - Visa separat vad som betalats inom perioden och vad som kommer senare. Samma händelser ska ge identiska belopp i tabell, kort, graf och kalender.
+- **Status 2026-12-29** · Genomförd och omverifierad efter integration med fas 4 och efter rättning av ledgerns lager- och festivalregler. `node --test tests/ledger.test.js`: 11 tester, 0 fel. T5: skörd dag 5, 9, 13, 17, 21, 25; sex köp; utgifter 12 000; intäkter 21 000; netto 9 000; slutsaldo 11 000; ROI 75 %; ingen ny sådd dag 25. T6: leveranslåda ger ingen betalning dag 5; nästa sådd tidigast dag 6; återinvestering av ger inget nytt köp. 0 % förädling behåller T5-beloppen. Parsnip reward med 15 gratisfrön ger 1 skörd och 525 g; 10 önskade ger två partiella cykler och 525 g. Jordgubbe dag 14 utan lager ger inget köp. Ledger använder samma anskaffnings- och lagerregler som `web/economy.js`. Sites är oförändrad.
+- **Kvar efter fas 3** · Pierre stänger onsdagar och efter 17:00; det är inte modellerat. Delad omplantering samma dag som kvarvarande kassa räcker till färre plantor än önskat, medan resten väntar på nästa inbetalning, fylls inte på automatiskt nästa morgon. Befintlig `calculate()` i `web/economy.js` är kvar för fas 1–2-testerna; vyn läser `planScenario`.
 
 ## 4. Förädling och maskinkö
 
 - Jämför alltid med samma skörd såld rå. Börja med Potato och Preserves Jar. Utöka till Keg, Dehydrator och Cask för giltiga produkter. Fertilizer påverkar odlingen före skörd.
 - Synkronisera slider 0–100 % och heltalsfält per skörd. Visa faktiskt antal, resterande råvaror och avrundning. Ta hänsyn till kvalitet, receptstorlek, antal maskiner, arbetstid i spelet och kö. Ange hur ofullständiga satser hanteras.
 - Egen kalender för start, färdig produkt, hämtning och betalning. Visa fördröjd likviditet, merintäkt, extra nettovinst och vinst per maskindag. Låt intäkter påverka framtida köp först när de är tillgängliga. Visa jämförelse med och utan återinvestering när nästa skörd påverkas. Kontrollera T7–T8.
+- **Status 2026-12-29** · Genomförd och integrerad med fas 3. Förädlingen ligger i `web/artisan.js`, skild från DOM och utan egen saldomotor. Ledger tar emot förädlingshändelser och är den enda kassan. En delad maskinkö gäller hela scenariot. T7: 20 potatisar, 25/40/60 % och antal 5/8/12 ger 5/8/12 förädlade och 15/12/8 råa; 0 % är råscenariot; 100 % ger ingen direkt råintäkt. T8: färdigt efter 2, 4, 6 dygn i grupper 2, 2, 1; dag 4 återstår 1; merintäkt 600 g. Varje skördad enhet redovisas en gång, rå eller förädlad. Förädlingsintäkt finansierar nya köp först när betalningen är mottagen, samma regler som direktförsäljning och leveranslåda. Tabell, kort, graf och kalender läser samma händelser. Potato, vår dag 1, 15 plantor, 100 % förädling, en Preserves Jar: 60 skördade, 10 produkter betalda senast dag 28, 2 100 g inom perioden, 50 ofärdiga. `node --test tests/artisan.test.js`: 20 tester, 0 fel. `node --test tests/integrate.test.js`: 6 tester, 0 fel. `node --test tests/review-fixes.test.js`: 23 tester, 0 fel. Hela sviten `node --test`: 110 tester, 0 fel. Sites är oförändrad.
+- **Kvar efter fas 4** · Maskintider räknas från inläggning 06:00. Arbetstid 10 minuter per sats är ett antagande. Blandad och automatisk kvalitet förädlas som normala fysiska enheter. Cask-kedjan använder samma maskinantal för vin och lagring. Maskinkostnad, vinägerns Artisan-bonus och Juice som inte kan tappas är avgränsade.
 
 ## 5. Visuell slutbearbetning
 

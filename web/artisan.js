@@ -1,0 +1,552 @@
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.CropArtisan = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  // Game version 1.6. Checked 2026-12-29 against Stardew Valley Wiki.
+  // Processing is DOM-free and emits ledger-shaped events. No cash balance is kept here.
+  const GAME_VERSION = '1.6';
+  const CHECKED_ON = '2026-12-29';
+  const MINUTES_PER_DAY = 1600;
+  const DAYTIME_MINUTES = 1200;
+  const DEFAULT_LOAD_MINUTE = 0;
+  const DEFAULT_WORK_MINUTES_PER_BATCH = 10;
+
+  const BASE_PRICE = {
+    Parsnip: 35, 'Green Bean': 40, Cauliflower: 175, Potato: 80, Garlic: 60, Kale: 110,
+    Rhubarb: 220, Strawberry: 120, 'Unmilled Rice': 30, Blueberry: 50, Corn: 50,
+    'Hot Pepper': 40, Radish: 90, 'Red Cabbage': 260, Starfruit: 750, Melon: 250,
+    Hops: 25, Sunflower: 80, Wheat: 25, Tomato: 60, Amaranth: 150, Artichoke: 160,
+    Beet: 100, 'Bok Choy': 80, Cranberry: 75, Eggplant: 60, Grape: 80, Pumpkin: 320,
+    Yam: 160, 'Ancient Fruit': 550, 'Cactus Fruit': 75, Pineapple: 300, 'Taro Root': 100,
+    'Coffee Bean': 15, Carrot: 35, 'Summer Squash': 45, Broccoli: 70, Powdermelon: 60,
+    'Qi Fruit': 1, 'Sweet Gem Berry': 3000, 'Tea Leaves': 50
+  };
+
+  const FRUITS = new Set([
+    'Ancient Fruit', 'Blueberry', 'Cactus Fruit', 'Cranberry', 'Grape', 'Hot Pepper',
+    'Melon', 'Pineapple', 'Powdermelon', 'Qi Fruit', 'Rhubarb', 'Starfruit',
+    'Strawberry', 'Sweet Gem Berry'
+  ]);
+  const VEGETABLES = new Set([
+    'Amaranth', 'Artichoke', 'Beet', 'Bok Choy', 'Broccoli', 'Carrot', 'Cauliflower',
+    'Corn', 'Eggplant', 'Garlic', 'Green Bean', 'Hops', 'Kale', 'Parsnip', 'Potato',
+    'Pumpkin', 'Radish', 'Red Cabbage', 'Summer Squash', 'Taro Root', 'Tea Leaves',
+    'Tomato', 'Unmilled Rice', 'Wheat', 'Yam'
+  ]);
+  const NO_TILLER = new Set(['Coffee Bean']);
+  const CASK_PRODUCTS = {
+    Wine: {silver: 14, gold: 28, iridium: 56},
+    Beer: {silver: 7, gold: 14, iridium: 28},
+    'Pale Ale': {silver: 9, gold: 17, iridium: 34}
+  };
+  const QUALITY_MULT = {normal: 1, silver: 1.25, gold: 1.5, iridium: 2};
+
+  function qualityPrice(base, quality) {
+    const mult = QUALITY_MULT[quality] || 1;
+    return Math.floor(base * mult);
+  }
+
+  function applyTiller(price, crop, opts) {
+    if (!opts || NO_TILLER.has(crop) || opts.profession5 !== 'tiller' || (opts.farming || 0) < 5) return price;
+    return Math.floor(price * 1.1);
+  }
+
+  function applyArtisan(price, artisanBonus, opts) {
+    if (!artisanBonus) return price;
+    if (!opts || opts.profession10 !== 'artisan' || (opts.farming || 0) < 10) return price;
+    return Math.floor(price * 1.4);
+  }
+
+  function readyOffsetDays(processMinutes, startMinute) {
+    let remaining = processMinutes;
+    let day = 0;
+    let minute = startMinute == null ? DEFAULT_LOAD_MINUTE : startMinute;
+    while (remaining > 0) {
+      const capacity = MINUTES_PER_DAY - minute;
+      if (remaining < capacity) return day;
+      if (remaining === capacity) return day + 1;
+      remaining -= capacity;
+      day += 1;
+      minute = 0;
+    }
+    return day;
+  }
+
+  function kegProduct(crop, base) {
+    if (crop === 'Wheat') return {product: 'Beer', sellPrice: 200, processMinutes: 1750, artisanBonus: true, outputCount: 1, inputCount: 1, cask: true};
+    if (crop === 'Hops') return {product: 'Pale Ale', sellPrice: 300, processMinutes: 2250, artisanBonus: true, outputCount: 1, inputCount: 1, cask: true};
+    if (crop === 'Tea Leaves') return {product: 'Green Tea', sellPrice: 100, processMinutes: 180, artisanBonus: true, outputCount: 1, inputCount: 1, cask: false};
+    if (crop === 'Unmilled Rice') return {product: 'Vinegar', sellPrice: 100, processMinutes: 600, artisanBonus: true, outputCount: 2, inputCount: 1, cask: false};
+    if (crop === 'Coffee Bean') return {product: 'Coffee', sellPrice: 150, processMinutes: 120, artisanBonus: false, outputCount: 1, inputCount: 5, sameQuality: true, shippingOnly: true, cask: false};
+    if (FRUITS.has(crop)) return {product: 'Wine', sellPrice: base * 3, processMinutes: 10000, artisanBonus: true, outputCount: 1, inputCount: 1, cask: true};
+    if (VEGETABLES.has(crop)) return {product: 'Juice', sellPrice: Math.floor(base * 2.25), processMinutes: 6000, artisanBonus: true, outputCount: 1, inputCount: 1, cask: false};
+    return null;
+  }
+
+  function recipeFor(crop, machine, opts) {
+    const base = BASE_PRICE[crop];
+    if (base == null) return null;
+    const options = opts || {};
+    if (machine === 'preservesJar') {
+      if (!FRUITS.has(crop) && !VEGETABLES.has(crop)) return null;
+      return {
+        crop, machine, product: FRUITS.has(crop) ? 'Jelly' : 'Pickles',
+        inputCount: 1, outputCount: 1, processMinutes: 4000,
+        processDays: readyOffsetDays(4000, DEFAULT_LOAD_MINUTE),
+        sellPrice: applyArtisan(2 * base + 50, true, options),
+        artisanBonus: true, sameQuality: false, shippingOnly: false, cask: false
+      };
+    }
+    if (machine === 'keg') {
+      const keg = kegProduct(crop, base);
+      if (!keg) return null;
+      return {
+        crop, machine, product: keg.product, inputCount: keg.inputCount, outputCount: keg.outputCount,
+        processMinutes: keg.processMinutes, processDays: readyOffsetDays(keg.processMinutes, DEFAULT_LOAD_MINUTE),
+        sellPrice: applyArtisan(keg.sellPrice, keg.artisanBonus, options),
+        artisanBonus: keg.artisanBonus, sameQuality: !!keg.sameQuality, shippingOnly: !!keg.shippingOnly, cask: !!keg.cask
+      };
+    }
+    if (machine === 'dehydrator') {
+      if (!FRUITS.has(crop)) return null;
+      const raisins = crop === 'Grape';
+      const sell = raisins ? 600 : Math.floor(base * 7.5) + 25;
+      return {
+        crop, machine, product: raisins ? 'Raisins' : 'Dried Fruit',
+        inputCount: 5, outputCount: 1, processMinutes: 1750,
+        processDays: readyOffsetDays(1750, DEFAULT_LOAD_MINUTE),
+        sellPrice: applyArtisan(sell, true, options),
+        artisanBonus: true, sameQuality: true, shippingOnly: false, cask: false
+      };
+    }
+    if (machine === 'cask') {
+      const keg = recipeFor(crop, 'keg', options);
+      if (!keg || !keg.cask) return null;
+      const target = options.caskQuality || 'gold';
+      const aging = CASK_PRODUCTS[keg.product];
+      if (!aging || !aging[target]) return null;
+      const unaged = kegProduct(crop, base);
+      const agedSell = applyArtisan(Math.floor(unaged.sellPrice * QUALITY_MULT[target]), true, options);
+      return {
+        crop, machine, product: keg.product, inputCount: 1, outputCount: 1,
+        processMinutes: keg.processMinutes, processDays: keg.processDays + aging[target],
+        kegDays: keg.processDays, agingDays: aging[target],
+        sellPrice: agedSell, artisanBonus: true, sameQuality: false, shippingOnly: false,
+        cask: true, caskQuality: target, unagedPrice: keg.sellPrice
+      };
+    }
+    return null;
+  }
+
+  function machinesFor(crop) {
+    return ['preservesJar', 'keg', 'dehydrator', 'cask'].filter((machine) => recipeFor(crop, machine));
+  }
+
+  function physicalUnits(units, guaranteedUnits) {
+    if (guaranteedUnits != null) return Math.max(0, Math.floor(guaranteedUnits));
+    if (!Number.isFinite(units)) return 0;
+    return Math.max(0, Math.floor(units));
+  }
+
+  function countFromPercent(units, percent) {
+    const physical = physicalUnits(units);
+    const pct = Math.max(0, Math.min(100, Number(percent) || 0));
+    return Math.max(0, Math.min(physical, Math.round(physical * pct / 100)));
+  }
+
+  function percentFromCount(units, count) {
+    const physical = physicalUnits(units);
+    if (!physical) return 0;
+    const n = Math.max(0, Math.min(physical, Math.floor(Number(count) || 0)));
+    return Math.round(n / physical * 100);
+  }
+
+  function resolveCount(input, physical) {
+    if (input.count != null && input.count !== '') {
+      return Math.max(0, Math.min(physical, Math.floor(Number(input.count) || 0)));
+    }
+    return countFromPercent(physical, input.percent == null ? 0 : input.percent);
+  }
+
+  function nextId(state) {
+    state.seq += 1;
+    return state.scenarioId + '-' + state.seq;
+  }
+
+  function emit(state, fields) {
+    const event = {
+      id: nextId(state),
+      scenarioId: state.scenarioId,
+      day: fields.day,
+      eventType: fields.eventType,
+      crop: fields.crop == null ? null : fields.crop,
+      product: fields.product == null ? null : fields.product,
+      quantity: fields.quantity == null ? 0 : fields.quantity,
+      quality: fields.quality == null ? null : fields.quality,
+      amount: fields.amount == null ? 0 : fields.amount,
+      batch: fields.batch == null ? null : fields.batch,
+      source: fields.source == null ? null : fields.source,
+      destination: fields.destination == null ? null : fields.destination,
+      dependencies: fields.dependencies ? fields.dependencies.slice() : []
+    };
+    state.events.push(event);
+    return event;
+  }
+
+  function paymentDay(pickupDay, saleMode) {
+    return saleMode === 'shipping' ? pickupDay + 1 : pickupDay;
+  }
+
+  function rawUnitPrice(crop, quality, opts) {
+    const base = BASE_PRICE[crop];
+    if (base == null) return opts && opts.rawPrice != null ? opts.rawPrice : 0;
+    return applyTiller(qualityPrice(base, quality || 'normal'), crop, opts);
+  }
+
+  function createMachinePool(machineCount) {
+    const count = Math.max(1, Math.floor(machineCount || 1));
+    return {
+      machineCount: count,
+      machines: Array.from({length: count}, (_, index) => ({
+        id: index + 1, freeDay: null, loadMinute: 0
+      })),
+      seq: 0
+    };
+  }
+
+  function simulateQueue(input) {
+    const scenarioId = input.scenarioId || 'queue';
+    const state = {scenarioId, seq: input.seq == null ? 0 : input.seq, events: []};
+    const units = physicalUnits(input.units, input.guaranteedUnits);
+    const recipeSize = input.recipeSize == null ? 1 : input.recipeSize;
+    const outputPerBatch = input.outputPerBatch == null ? 1 : input.outputPerBatch;
+    const machineCount = Math.max(1, Math.floor(input.machineCount || 1));
+    const processDays = input.processDays == null
+      ? readyOffsetDays(input.processMinutes || 0, input.loadMinute || 0)
+      : input.processDays;
+    const startDay = input.startDay == null ? 0 : input.startDay;
+    const saleMode = input.immediatePayment ? 'direct' : (input.saleMode || 'direct');
+    const rawPrice = input.rawPrice == null ? 0 : input.rawPrice;
+    const productPrice = input.productPrice == null ? 0 : input.productPrice;
+    const requested = input.count == null ? units : Math.max(0, Math.min(units, Math.floor(input.count)));
+    const batchesPossible = Math.floor(requested / recipeSize);
+    const processedUnits = batchesPossible * recipeSize;
+    const leftoverAssigned = requested - processedUnits;
+    const rawUnits = units - processedUnits;
+    const workMinutes = input.workMinutesPerBatch == null ? 0 : input.workMinutesPerBatch;
+    const machines = input.machines || Array.from({length: machineCount}, () => ({freeDay: startDay, loadMinute: input.loadMinute || 0}));
+    const finishByDay = {};
+    let processedRevenue = 0;
+    let rawRevenue = 0;
+    let lastPaymentDay = startDay;
+    let machineDays = 0;
+
+    if (rawUnits > 0) {
+      const sell = emit(state, {
+        day: startDay, eventType: 'sell', crop: input.crop, product: null,
+        quantity: rawUnits, quality: input.quality || 'normal', amount: rawUnits * rawPrice,
+        source: 'harvest', destination: saleMode === 'shipping' ? 'shippingBin' : 'merchant'
+      });
+      const payDay = paymentDay(startDay, saleMode);
+      emit(state, {
+        day: payDay, eventType: 'payment', crop: input.crop, product: null,
+        quantity: rawUnits, quality: input.quality || 'normal', amount: rawUnits * rawPrice,
+        source: sell.destination, destination: 'wallet', dependencies: [sell.id]
+      });
+      rawRevenue = rawUnits * rawPrice;
+      lastPaymentDay = Math.max(lastPaymentDay, payDay);
+    }
+
+    for (let batch = 1; batch <= batchesPossible; batch++) {
+      machines.sort((a, b) => {
+        const aFree = a.freeDay == null ? startDay : a.freeDay;
+        const bFree = b.freeDay == null ? startDay : b.freeDay;
+        return aFree - bFree || a.loadMinute - b.loadMinute;
+      });
+      const machine = machines[0];
+      const machineFree = machine.freeDay == null ? startDay : machine.freeDay;
+      let start = Math.max(startDay, machineFree);
+      let loadMinute = start > startDay ? 0 : (machine.freeDay == null ? (input.loadMinute || 0) : machine.loadMinute);
+      if (workMinutes && loadMinute + workMinutes > DAYTIME_MINUTES) {
+        start += 1;
+        loadMinute = 0;
+      }
+      const days = input.processDays != null ? processDays : readyOffsetDays(input.processMinutes || 0, loadMinute);
+      const finish = start + days;
+      const pickup = finish;
+      const pay = paymentDay(pickup, saleMode);
+      const startEvent = emit(state, {
+        day: start, eventType: 'processStart', crop: input.crop, product: input.product,
+        quantity: recipeSize, quality: input.quality || 'normal', amount: 0, batch,
+        source: 'harvest', destination: input.machine || 'machine'
+      });
+      const finishEvent = emit(state, {
+        day: finish, eventType: 'processFinish', crop: input.crop, product: input.product,
+        quantity: outputPerBatch, quality: 'normal', amount: 0, batch,
+        source: input.machine || 'machine', destination: input.machine || 'machine',
+        dependencies: [startEvent.id]
+      });
+      const pickupEvent = emit(state, {
+        day: pickup, eventType: 'pickup', crop: input.crop, product: input.product,
+        quantity: outputPerBatch, quality: input.caskQuality || 'normal', amount: 0, batch,
+        source: input.machine || 'machine', destination: 'inventory',
+        dependencies: [finishEvent.id]
+      });
+      const amount = outputPerBatch * productPrice;
+      const sell = emit(state, {
+        day: pickup, eventType: 'sell', crop: input.crop, product: input.product,
+        quantity: outputPerBatch, quality: input.caskQuality || 'normal', amount, batch,
+        source: 'inventory', destination: saleMode === 'shipping' ? 'shippingBin' : 'merchant',
+        dependencies: [pickupEvent.id]
+      });
+      emit(state, {
+        day: pay, eventType: 'payment', crop: input.crop, product: input.product,
+        quantity: outputPerBatch, quality: input.caskQuality || 'normal', amount, batch,
+        source: sell.destination, destination: 'wallet', dependencies: [pickupEvent.id, sell.id]
+      });
+      finishByDay[finish] = (finishByDay[finish] || 0) + outputPerBatch;
+      processedRevenue += amount;
+      lastPaymentDay = Math.max(lastPaymentDay, pay);
+      machineDays += days;
+      machine.freeDay = input.immediateReload === false ? pickup + 1 : pickup;
+      machine.loadMinute = workMinutes ? loadMinute + workMinutes : 0;
+      machine.busyUntil = machine.freeDay;
+    }
+
+    function finishedBy(day) {
+      return state.events
+        .filter((e) => e.eventType === 'processFinish' && e.day <= day)
+        .reduce((sum, e) => sum + e.quantity, 0);
+    }
+
+    return {
+      events: state.events,
+      processedUnits,
+      rawUnits,
+      leftoverRawUnits: leftoverAssigned + (units - requested),
+      batchCount: batchesPossible,
+      processedRevenue,
+      rawRevenue,
+      rawOnlyRevenue: units * rawPrice,
+      extraRevenue: processedRevenue + rawRevenue - units * rawPrice,
+      lastPaymentDay,
+      machineDays,
+      remainingAtDay(day) {
+        return Math.max(0, processedUnits - finishedBy(day) * recipeSize / outputPerBatch);
+      },
+      seq: state.seq,
+      machines,
+      extraRevenueAfter(day) {
+        const paidProcessed = state.events
+          .filter((e) => e.eventType === 'payment' && e.product && e.day <= day)
+          .reduce((sum, e) => sum + e.amount, 0);
+        const paidRaw = state.events
+          .filter((e) => e.eventType === 'payment' && !e.product && e.day <= day)
+          .reduce((sum, e) => sum + e.amount, 0);
+        const processedPaidUnits = state.events
+          .filter((e) => e.eventType === 'payment' && e.product && e.day <= day)
+          .reduce((sum, e) => sum + e.quantity, 0);
+        const rawPaidUnits = state.events
+          .filter((e) => e.eventType === 'payment' && !e.product && e.day <= day)
+          .reduce((sum, e) => sum + e.quantity, 0);
+        const forgoneRaw = (processedPaidUnits + rawPaidUnits) * rawPrice;
+        return paidProcessed + paidRaw - forgoneRaw;
+      }
+    };
+  }
+
+  function enqueueHarvest(pool, input) {
+    const machineCount = pool && pool.machineCount ? pool.machineCount : Math.max(1, Math.floor(input.machineCount || 1));
+    const queueInput = Object.assign({}, input, {
+      machineCount,
+      machines: pool ? pool.machines : undefined,
+      seq: pool ? pool.seq : 0
+    });
+    const crop = queueInput.crop;
+    const quality = queueInput.quality || 'normal';
+    const physical = physicalUnits(queueInput.units, queueInput.guaranteedUnits);
+    const requested = resolveCount(queueInput, physical);
+    const machine = queueInput.machine || 'preservesJar';
+    const recipe = recipeFor(crop, machine, queueInput);
+    const rawPrice = queueInput.rawPrice != null ? queueInput.rawPrice : rawUnitPrice(crop, quality, queueInput);
+    const saleMode = recipe && recipe.shippingOnly ? 'shipping' : (queueInput.saleMode || 'direct');
+    const harvestDay = queueInput.harvestDay == null ? 0 : queueInput.harvestDay;
+    const rawOnlyRevenue = physical * rawPrice;
+
+    if (!recipe || requested <= 0) {
+      const queue = simulateQueue({
+        scenarioId: queueInput.scenarioId || crop,
+        crop, product: null, units: physical, count: 0, recipeSize: 1, outputPerBatch: 1,
+        machineCount, processDays: 0, startDay: harvestDay, rawPrice, productPrice: 0,
+        saleMode, quality, immediateReload: true, machines: pool ? pool.machines : undefined,
+        seq: pool ? pool.seq : 0
+      });
+      if (pool) pool.seq = queue.seq;
+      return wrapResult({
+        input: queueInput, crop, quality, physical, fractional: Number(queueInput.units) - physical,
+        requested: 0, recipe: null, rawPrice, productPrice: 0, queue, rawOnlyRevenue, saleMode, harvestDay
+      });
+    }
+
+    const queue = simulateQueue({
+      scenarioId: queueInput.scenarioId || crop,
+      crop, product: recipe.product, units: physical, count: requested,
+      recipeSize: recipe.inputCount, outputPerBatch: recipe.outputCount,
+      machineCount, processDays: recipe.processDays,
+      processMinutes: recipe.processMinutes, startDay: harvestDay, rawPrice,
+      productPrice: recipe.sellPrice, saleMode, quality: recipe.cask ? recipe.caskQuality : 'normal',
+      machine, caskQuality: recipe.caskQuality, immediateReload: queueInput.immediateReload !== false,
+      workMinutesPerBatch: queueInput.workMinutesPerBatch == null ? DEFAULT_WORK_MINUTES_PER_BATCH : queueInput.workMinutesPerBatch,
+      loadMinute: queueInput.loadMinute || 0,
+      machines: pool ? pool.machines : undefined,
+      seq: pool ? pool.seq : 0
+    });
+    if (pool) pool.seq = queue.seq;
+    return wrapResult({
+      input: queueInput, crop, quality, physical, fractional: Number(queueInput.units) - physical,
+      requested, recipe, rawPrice, productPrice: recipe.sellPrice, queue, rawOnlyRevenue, saleMode, harvestDay
+    });
+  }
+
+  function compareHarvest(input) {
+    const crop = input.crop;
+    const quality = input.quality || 'normal';
+    const physical = physicalUnits(input.units, input.guaranteedUnits);
+    const fractional = Number(input.units) - physical;
+    const requested = resolveCount(input, physical);
+    const machine = input.machine || 'preservesJar';
+    const recipe = recipeFor(crop, machine, input);
+    const rawPrice = input.rawPrice != null ? input.rawPrice : rawUnitPrice(crop, quality, input);
+    const saleMode = recipe && recipe.shippingOnly ? 'shipping' : (input.saleMode || 'direct');
+    const harvestDay = input.harvestDay == null ? 0 : input.harvestDay;
+    const rawOnlyRevenue = physical * rawPrice;
+
+    if (!recipe || requested <= 0) {
+      const queue = simulateQueue({
+        scenarioId: input.scenarioId || crop,
+        crop, product: null, units: physical, count: 0, recipeSize: 1, outputPerBatch: 1,
+        machineCount: 1, processDays: 0, startDay: harvestDay, rawPrice, productPrice: 0,
+        saleMode, quality, immediateReload: true
+      });
+      return wrapResult({
+        input, crop, quality, physical, fractional, requested: 0, recipe: null, rawPrice,
+        productPrice: 0, queue, rawOnlyRevenue, saleMode, harvestDay
+      });
+    }
+
+    const queue = simulateQueue({
+      scenarioId: input.scenarioId || crop,
+      crop, product: recipe.product, units: physical, count: requested,
+      recipeSize: recipe.inputCount, outputPerBatch: recipe.outputCount,
+      machineCount: input.machineCount || 1, processDays: recipe.processDays,
+      processMinutes: recipe.processMinutes, startDay: harvestDay, rawPrice,
+      productPrice: recipe.sellPrice, saleMode, quality: recipe.cask ? recipe.caskQuality : 'normal',
+      machine, caskQuality: recipe.caskQuality, immediateReload: input.immediateReload !== false,
+      workMinutesPerBatch: input.workMinutesPerBatch == null ? DEFAULT_WORK_MINUTES_PER_BATCH : input.workMinutesPerBatch,
+      loadMinute: input.loadMinute || 0
+    });
+
+    return wrapResult({
+      input, crop, quality, physical, fractional, requested, recipe, rawPrice,
+      productPrice: recipe.sellPrice, queue, rawOnlyRevenue, saleMode, harvestDay
+    });
+  }
+
+  function wrapResult(ctx) {
+    const queue = ctx.queue;
+    const extraRevenue = queue.processedRevenue + queue.rawRevenue - ctx.rawOnlyRevenue;
+    const extraNet = extraRevenue;
+    const machineDays = queue.machineDays;
+    const payments = queue.events.filter((e) => e.eventType === 'payment');
+    const firstPaymentDay = payments.length ? Math.min(...payments.map((e) => e.day)) : ctx.harvestDay;
+    const lastPaymentDay = payments.length ? Math.max(...payments.map((e) => e.day)) : ctx.harvestDay;
+    const rawPay = paymentDay(ctx.harvestDay, ctx.saleMode);
+    return {
+      crop: ctx.crop,
+      machine: ctx.recipe ? ctx.recipe.machine : null,
+      product: ctx.recipe ? ctx.recipe.product : null,
+      recipe: ctx.recipe,
+      physicalUnits: ctx.physical,
+      unprocessedFractional: ctx.fractional > 1e-9 ? ctx.fractional : 0,
+      requestedUnits: ctx.requested,
+      processedUnits: queue.processedUnits,
+      leftoverRawUnits: Math.max(0, ctx.requested - queue.processedUnits),
+      rawUnits: queue.rawUnits,
+      roundingNote: roundingNote(ctx),
+      incompleteNote: incompleteNote(ctx, queue),
+      rawUnitPrice: ctx.rawPrice,
+      productUnitPrice: ctx.productPrice,
+      rawRevenue: queue.rawRevenue,
+      processedRevenue: queue.processedRevenue,
+      rawOnlyRevenue: ctx.rawOnlyRevenue,
+      scenarioRevenue: queue.rawRevenue + queue.processedRevenue,
+      extraRevenue,
+      extraNet,
+      processDays: ctx.recipe ? ctx.recipe.processDays : 0,
+      batchCount: queue.batchCount,
+      machineDays,
+      profitPerMachineDay: machineDays ? extraNet / machineDays : null,
+      delayedLiquidityDays: lastPaymentDay - rawPay,
+      firstPaymentDay,
+      lastPaymentDay,
+      rawPaymentDay: rawPay,
+      saleMode: ctx.saleMode,
+      events: queue.events,
+      calendar: queue.events.filter((e) => ['processStart', 'processFinish', 'pickup', 'payment', 'sell'].includes(e.eventType)),
+      availableAmountOn(day) {
+        return queue.events
+          .filter((e) => e.eventType === 'payment' && e.day <= day)
+          .reduce((sum, e) => sum + e.amount, 0);
+      }
+    };
+  }
+
+  function roundingNote(ctx) {
+    if (ctx.input.percent == null || ctx.input.count != null) {
+      return 'Heltalsfältet styr antalet. Procent avrundas till närmaste fysiska enhet.';
+    }
+    return ctx.input.percent + ' % av ' + ctx.physical + ' = ' + ctx.requested + ' (närmaste heltal).';
+  }
+
+  function incompleteNote(ctx, queue) {
+    if (!ctx.recipe) return 'Ingen giltig maskin. Hela skörden säljs rå.';
+    const leftoverAssigned = Math.max(0, ctx.requested - queue.processedUnits);
+    if (ctx.recipe.inputCount <= 1 && leftoverAssigned === 0) {
+      return 'Receptet tar 1 enhet. Inga ofullständiga satser.';
+    }
+    if (leftoverAssigned > 0) {
+      return 'Ofullständig sats: ' + leftoverAssigned + ' enheter räcker inte till receptet (' + ctx.recipe.inputCount + ') och säljs råa.';
+    }
+    return 'Satser om ' + ctx.recipe.inputCount + '. Rest under receptstorlek säljs rå.';
+  }
+
+  function reinvestmentOutlook(input) {
+    const harvest = input.harvest;
+    const nextPlantDay = input.nextPlantDay;
+    const nextSeedCost = input.nextSeedCost || 0;
+    const rawCash = (input.cashAfterHarvestSaleRaw || 0) + harvest.rawOnlyRevenue * (harvest.rawPaymentDay <= nextPlantDay ? 1 : 0);
+    const processedCash = (input.cashAfterHarvestSaleProcessedStart || 0) + harvest.availableAmountOn(nextPlantDay);
+    return {
+      raw: {
+        firstPaymentDay: harvest.rawPaymentDay,
+        availableOnNextPlant: rawCash,
+        canBuyNext: rawCash >= nextSeedCost
+      },
+      processed: {
+        firstPaymentDay: harvest.firstPaymentDay,
+        availableOnNextPlant: processedCash,
+        canBuyNext: processedCash >= nextSeedCost
+      },
+      note: 'Köp finansieras bara av redan mottagna betalningar. Framtida intäkter räknas inte som kassa.'
+    };
+  }
+
+  return {
+    GAME_VERSION, CHECKED_ON, BASE_PRICE, recipeFor, machinesFor, compareHarvest, simulateQueue,
+    countFromPercent, percentFromCount, physicalUnits, rawUnitPrice, readyOffsetDays,
+    reinvestmentOutlook, createMachinePool, enqueueHarvest
+  };
+});
