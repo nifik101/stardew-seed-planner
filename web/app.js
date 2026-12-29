@@ -1,4 +1,5 @@
 const Economy = window.CropEconomy;
+const Artisan = window.CropArtisan;
 const crops = Economy.crops;
 const sourceDefs = Economy.sourceDefs;
 const groups = [
@@ -9,15 +10,33 @@ const groups = [
 ];
 const seasonNames = {S: 'Spring', U: 'Summer', F: 'Fall', W: 'Winter'}, seasonIcons = {S: '🌷', U: '☀️', F: '🍂', W: '❄️'};
 const PROFILE_KEY = 'stardew-seed-planner-profile';
-const state = Object.assign(Economy.defaultProfile(), {sort: {all: {key: 'daily', dir: -1}}});
+const state = Object.assign(Economy.defaultProfile(), {
+  sort: {all: {key: 'daily', dir: -1}},
+  artisanMachine: 'preservesJar', artisanMachines: 1, artisanSale: 'direct',
+  artisanCask: 'gold', artisanReinvest: 'off', processByCrop: {}
+});
 function loadProfile() {
   try {
     const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null');
-    if (saved) Object.assign(state, Economy.normalizeProfile(saved));
+    if (saved) {
+      Object.assign(state, Economy.normalizeProfile(saved));
+      if (saved.artisanMachine) state.artisanMachine = saved.artisanMachine;
+      if (saved.artisanMachines) state.artisanMachines = saved.artisanMachines;
+      if (saved.artisanSale) state.artisanSale = saved.artisanSale;
+      if (saved.artisanCask) state.artisanCask = saved.artisanCask;
+      if (saved.artisanReinvest) state.artisanReinvest = saved.artisanReinvest;
+      if (saved.processByCrop && typeof saved.processByCrop === 'object') state.processByCrop = saved.processByCrop;
+    }
   } catch (err) { /* lokal profil är valfri */ }
 }
 function saveProfile() {
   const copy = Economy.normalizeProfile(state);
+  copy.artisanMachine = state.artisanMachine;
+  copy.artisanMachines = state.artisanMachines;
+  copy.artisanSale = state.artisanSale;
+  copy.artisanCask = state.artisanCask;
+  copy.artisanReinvest = state.artisanReinvest;
+  copy.processByCrop = state.processByCrop;
   localStorage.setItem(PROFILE_KEY, JSON.stringify(copy));
 }
 loadProfile();
@@ -84,7 +103,12 @@ $('botanist').onchange = e => { state.professionForage10 = e.target.value; rende
 $('fertilizer').innerHTML = Object.entries(Economy.fertilizerDefs).map(([id, def]) => '<option value="' + id + '">' + def.label + '</option>').join('');
 $('fertilizer').onchange = e => { state.fertilizer = e.target.value; render() };
 $('fertilizer-owned').onchange = e => { state.fertilizerOwned = e.target.value === 'yes'; render() };
-$('reset-profile').onclick = () => { Object.assign(state, Economy.defaultProfile()); localStorage.removeItem(PROFILE_KEY); syncControls(); render() };
+$('artisan-machine').onchange = e => { state.artisanMachine = e.target.value; render(); refreshOpenDetail() };
+$('artisan-count').oninput = e => { const n = +e.target.value; if (Number.isInteger(n) && n >= 1 && n <= 500) { state.artisanMachines = n; render(); refreshOpenDetail() } };
+$('artisan-sale').onchange = e => { state.artisanSale = e.target.value; render(); refreshOpenDetail() };
+$('artisan-cask').onchange = e => { state.artisanCask = e.target.value; render(); refreshOpenDetail() };
+$('artisan-reinvest').onchange = e => { state.artisanReinvest = e.target.value; render(); refreshOpenDetail() };
+$('reset-profile').onclick = () => { Object.assign(state, Economy.defaultProfile(), {artisanMachine: 'preservesJar', artisanMachines: 1, artisanSale: 'direct', artisanCask: 'gold', artisanReinvest: 'off', processByCrop: {}}); localStorage.removeItem(PROFILE_KEY); syncControls(); render() };
 function syncControls() {
   $('day').value = state.day;
   $('period').value = state.period;
@@ -109,6 +133,11 @@ function syncControls() {
   $('botanist').value = state.professionForage10;
   $('fertilizer').value = state.fertilizer;
   $('fertilizer-owned').value = state.fertilizerOwned ? 'yes' : 'no';
+  $('artisan-machine').value = state.artisanMachine;
+  $('artisan-count').value = state.artisanMachines;
+  $('artisan-sale').value = state.artisanSale;
+  $('artisan-cask').value = state.artisanCask;
+  $('artisan-reinvest').value = state.artisanReinvest;
   for (let b of $('tabs').children) b.setAttribute('aria-pressed', String(b.dataset.group === state.group));
 }
 const sortValue = (r, k) => k === 'growth' ? (r.growthDays || r.growth || null) : k === 'sources' ? r.sources.map(s => sourceDefs[s].short).join(', ') : r[k];
@@ -176,19 +205,103 @@ function render() {
     return '<article class="card"><small>' + title + '</small><h2>' + (winner ? winner.icon + ' ' + winner.name : '—') + '</h2><div class="metric">' + formatter(winner?.[key]) + '</div><p>' + (winner ? seasonIcons[winner.group] + ' ' + seasonNames[winner.group] + ' · ' + winner.harvests + ' skördar' : 'Inget tillgängligt resultat') + '</p></article>'
   }).join('');
 }
+function processPref(name, units) {
+  const saved = state.processByCrop[name] || {percent: 0, count: 0};
+  const count = saved.count != null ? Math.max(0, Math.min(units, saved.count)) : Artisan.countFromPercent(units, saved.percent || 0);
+  return {percent: Artisan.percentFromCount(units, count), count};
+}
+function harvestQuality(r) {
+  if (state.qualityMode === 'manual' && state.quality === 100 && r.goldGame != null) return 'gold';
+  return 'normal';
+}
+function harvestUnits(r) {
+  return Artisan.physicalUnits((r.plants || 0) * (r.yieldCount || 1));
+}
+function artisanHtml(r) {
+  const units = harvestUnits(r);
+  if (!r.harvests || !units) return '<div class="artisan-panel"><h3>Förädling</h3><p class="artisan-note">Ingen fysisk skörd att jämföra.</p></div>';
+  const machines = Artisan.machinesFor(r.name);
+  if (!machines.length) return '<div class="artisan-panel"><h3>Förädling</h3><p class="artisan-note">Ingen verifierad Preserves Jar-, Keg-, Dehydrator- eller Cask-produkt för den här grödan. Jämförelsen stannar vid rå försäljning.</p></div>';
+  const machine = machines.includes(state.artisanMachine) ? state.artisanMachine : machines[0];
+  const pref = processPref(r.name, units);
+  const days = r.calendarDays && r.calendarDays.length ? r.calendarDays : [state.day];
+  const quality = harvestQuality(r);
+  const mixedQuality = state.qualityMode !== 'normal' && !(state.qualityMode === 'manual' && (state.quality === 0 || state.quality === 100));
+  const harvests = days.map((harvestDay, index) => Artisan.compareHarvest({
+    scenarioId: r.name + '-' + r.group + '-' + index, crop: r.name, units, guaranteedUnits: units,
+    count: pref.count, machine, machineCount: state.artisanMachines, harvestDay,
+    saleMode: state.artisanSale, quality, profession5: state.profession5, profession10: state.profession10,
+    farming: state.farming, fertilizer: state.fertilizer, caskQuality: state.artisanCask
+  }));
+  const result = harvests[0];
+  const sum = key => harvests.reduce((total, item) => total + (item[key] || 0), 0);
+  const lastPaymentDay = Math.max(...harvests.map(item => item.lastPaymentDay));
+  const machineDays = sum('machineDays');
+  const extraNet = sum('extraNet');
+  const nextPlantDay = days.length > 1 ? days[1] : (r.regrow ? days[0] + r.regrow : days[0]);
+  const seedCost = r.regrow ? 0 : (r.costKind === 'purchase' && r.seed != null ? r.plants * r.seed : 0);
+  const outlook = Artisan.reinvestmentOutlook({
+    harvest: result, nextPlantDay, nextSeedCost: seedCost,
+    cashAfterHarvestSaleRaw: r.moneyLeft || 0, cashAfterHarvestSaleProcessedStart: r.moneyLeft || 0
+  });
+  const calendarEvents = harvests.flatMap(item => item.calendar);
+  const calendar = calendarEvents.slice(0, 24).map(e => '<li>Dag ' + e.day + ': ' + e.eventType + (e.product ? ' · ' + e.product : ' · rå') + ' · ' + fmt.format(e.quantity) + (e.amount ? ' · ' + gold(e.amount) : '') + '</li>').join('');
+  return '<div class="artisan-panel"><h3>Förädling mot rå försäljning</h3>'
+    + '<p class="artisan-note">Andelen gäller varje skördetillfälle: ' + fmt.format(units) + ' fysiska enheter per skörd, ' + days.length + ' skördar. Tabellens Cash Flow är fortfarande råförsäljning.</p>'
+    + '<div class="artisan-controls"><div class="field"><label for="process-percent">ANDEL %</label><div class="quality-control"><input id="process-percent" type="range" min="0" max="100" step="1" value="' + pref.percent + '"><input id="process-count" type="number" min="0" max="' + units + '" step="1" value="' + pref.count + '"></div></div></div>'
+    + '<p class="artisan-note" id="process-split">' + result.roundingNote + ' Förädla ' + fmt.format(result.processedUnits) + ', sälj ' + fmt.format(result.rawUnits) + ' råa per skörd. ' + result.incompleteNote + '</p>'
+    + (mixedQuality ? '<p class="artisan-note">Blandad eller automatisk kvalitet är inte fysiska bråkdelar. Förädlingen räknar garanterade enheter som normal kvalitet.</p>' : '')
+    + (quality === 'gold' ? '<p class="artisan-note">Guldkvalitet höjer råpriset. Maskinprodukten använder baspris, inte insatsens stjärna.</p>' : '')
+    + '<dl>'
+    + [['Maskin', machine + ' × ' + state.artisanMachines], ['Produkt', result.product || '—'], ['Rå intäkt, samma skördar', gold(sum('rawOnlyRevenue'))], ['Scenariointäkt', gold(sum('scenarioRevenue'))], ['Merintäkt', gold(sum('extraRevenue'))], ['Extra nettovinst', gold(extraNet)], ['Fördröjd likviditet', (lastPaymentDay - result.rawPaymentDay) + ' dagar'], ['Vinst per maskindag', machineDays ? gold(extraNet / machineDays) : '—'], ['Första betalning, rå', 'dag ' + result.rawPaymentDay], ['Sista betalning, scenario', 'dag ' + lastPaymentDay]].map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('')
+    + '</dl>'
+    + '<p class="artisan-note">Gödsel påverkar skörden före maskinen, inte recept eller processtid.</p>'
+    + (state.artisanReinvest === 'on'
+      ? '<p class="artisan-note">Återinvestering på, nästa köp dag ' + nextPlantDay + ' för ' + gold(seedCost) + '. Rå: ' + (outlook.raw.canBuyNext ? 'kan köpa' : 'saknar mottagen kassa') + ' (' + gold(outlook.raw.availableOnNextPlant) + '). Förädlat: ' + (outlook.processed.canBuyNext ? 'kan köpa' : 'saknar mottagen kassa') + ' (' + gold(outlook.processed.availableOnNextPlant) + '). ' + outlook.note + '</p>'
+      : '<p class="artisan-note">Återinvestering av. Nästa köp använder inte skördeintäkten. Utan återinvestering jämförs bara likviditeten: rå betalning dag ' + outlook.raw.firstPaymentDay + ', förädlad första betalning dag ' + outlook.processed.firstPaymentDay + '.</p>')
+    + '<h3>Maskinkalender</h3><ol class="artisan-calendar">' + (calendar || '<li>Inga maskinhändelser.</li>') + '</ol>'
+    + (calendarEvents.length > 24 ? '<p class="artisan-note">Visar de första 24 händelserna av ' + calendarEvents.length + '.</p>' : '')
+    + '</div>';
+}
+function renderDetail(r) {
+  const expected = Economy.calculate(crops.find(c => c.name === r.name), calcOpts(r.group, 'expected'));
+  const expectedText = expected.units === r.unitsGuaranteed ? 'samma som basutfallet' : fmt.format(expected.units) + ' produkter, uppskattat';
+  const ownedText = r.ownedSeeds ? fmt.format(r.ownedSeeds) + ' frön i lager' : '—';
+  const suggestedText = r.suggestedPlants > r.plants ? fmt.format(r.suggestedPlants) + ' (ej alla hinner/planeras)' : fmt.format(r.suggestedPlants || r.plants);
+  $('detail-body').innerHTML = '<h2 id="detail-title">' + r.icon + ' ' + r.name + '</h2><p>' + seasonNames[r.group] + ' · planteringsdag ' + (r.plantDay || state.day) + '</p><dl>' + [['Normal Price', gold(r.normal)], ['Gold Price (originalkälla)', gold(r.gold)], ['Gold Price (spel)', gold(r.goldGame)], ['Vald butik', shopLabel(r)], ['Fröpris', r.costKind === 'unknown' ? '—' : gold(r.seed)], ['Kostnadstyp', r.costKind === 'purchase' ? 'Köpta frön' : r.costKind === 'free' ? 'Gratis lager' : 'Okänt pris'], ['Befintligt frölager', ownedText], ['Önskat antal', fmt.format(r.desired || state.plants)], ['Föreslaget antal', suggestedText], ['Faktiskt planterat', fmt.format(r.plants)], ['Bindande begränsning', constraintLabel(r.constraint)], ['Första köpet', gold(r.initialCost)], ['Pengar kvar', gold(r.moneyLeft)], ['Växtdagar', r.growthDays || r.growth], ['Antal produkter per planta och skörd', r.yieldCount], ['Skördetillfällen per planta', r.harvests], ['Basutfall, garanterat', fmt.format(r.unitsGuaranteed)], ['Förväntat utfall', expectedText], ['Normal kvalitet', fmt.format(r.normalUnits)], ['Gold kvalitet', fmt.format(r.goldUnits)], ['Totala intäkter', gold(r.revenue)], ['Totala kostnader', gold(r.cost)], ['Cash Flow', gold(r.cash)], ['ROI', pct(r.roi)], ['Cash Flow / day', r.daily == null ? '—' : gold(r.daily) + '/d'], ['Beräknade dagar', r.horizon]].map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('') + '</dl><p>' + (r.harvests ? 'Skördar på dag ' + (r.calendarDays || r.dates.map(n => (r.plantDay || state.day) + n)).map(d => d > 28 ? ((d - 1) % 28 + 1) + ' (+' + Math.floor((d - 1) / 28) + ' säs.)' : d).join(', ') + '.' : (r.skipReason || 'Ingen definierad skörd under vald period.')) + '</p>' + (r.qualityEstimated ? '<p>Automatisk kvalitet är ett förväntat medelvärde, inte en garanterad drop.</p>' : '') + (r.name === 'Cactus Fruit' ? '<p>Endast under skyddade odlingsförhållanden.</p>' : r.name === 'Qi Fruit' ? '<p>Kräver ett särskilt uppdrag.</p>' : '') + (r.offerNote ? '<p>' + r.offerNote + '</p>' : '') + artisanHtml(r) + '<h3>Anskaffningsplatser</h3><div class="source-list">' + r.sources.map(s => '<span class="source-tag">' + sourceDefs[s].label + '</span>').join('') + '</div>' + (r.sourceNote ? '<p>' + r.sourceNote + '</p>' : '') + '<p><small>Tabellen visar garanterat basutfall. Extra slumpskörd ingår bara i det förväntade utfallet. Okänt pris räknas inte som gratis. Pengar kvar gäller första köpet bland körbara plantor.</small></p><p><a target="_blank" rel="noopener" href="https://stardewvalleywiki.com/' + encodeURIComponent(r.seedWiki) + '">Fröets källor på Wiki</a> · <a target="_blank" rel="noopener" href="https://stardewvalleywiki.com/' + encodeURIComponent(r.name.replaceAll(' ', '_')) + '">Grödan på Wiki</a></p>';
+  $('detail').setAttribute('aria-labelledby', 'detail-title');
+  $('detail-body').dataset.name = r.name;
+  $('detail-body').dataset.season = r.group;
+}
+function refreshOpenDetail() {
+  if (!$('detail').open) return;
+  const name = $('detail-body').dataset.name;
+  const season = $('detail-body').dataset.season;
+  const r = lastRows.find(x => x.name === name && x.group === season);
+  if (r) renderDetail(r);
+}
+function setProcess(name, units, count) {
+  const n = Math.max(0, Math.min(units, Math.floor(Number(count) || 0)));
+  state.processByCrop[name] = {count: n, percent: Artisan.percentFromCount(units, n)};
+  saveProfile();
+  refreshOpenDetail();
+}
 $('tables').onclick = e => {
   let sort = e.target.closest('[data-sort]'); if (sort) { let g = sort.dataset.season, k = sort.dataset.sort, old = state.sort[g] || state.sort.all; state.sort[g] = {key: k, dir: old.key === k ? -old.dir : ['name', 'seasons', 'feature', 'sources', 'action', 'growth', 'seed'].includes(k) ? 1 : -1}; render(); return }
   let btn = e.target.closest('[data-name]'); if (btn) {
     let r = lastRows.find(x => x.name === btn.dataset.name && x.group === btn.dataset.season); if (!r) return;
-    const expected = Economy.calculate(crops.find(c => c.name === r.name), calcOpts(r.group, 'expected'));
-    const expectedText = expected.units === r.unitsGuaranteed ? 'samma som basutfallet' : fmt.format(expected.units) + ' produkter, uppskattat';
-    const ownedText = r.ownedSeeds ? fmt.format(r.ownedSeeds) + ' frön i lager' : '—';
-    const suggestedText = r.suggestedPlants > r.plants ? fmt.format(r.suggestedPlants) + ' (ej alla hinner/planeras)' : fmt.format(r.suggestedPlants || r.plants);
-    $('detail-body').innerHTML = '<h2 id="detail-title">' + r.icon + ' ' + r.name + '</h2><p>' + seasonNames[r.group] + ' · planteringsdag ' + (r.plantDay || state.day) + '</p><dl>' + [['Normal Price', gold(r.normal)], ['Gold Price (originalkälla)', gold(r.gold)], ['Gold Price (spel)', gold(r.goldGame)], ['Vald butik', shopLabel(r)], ['Fröpris', r.costKind === 'unknown' ? '—' : gold(r.seed)], ['Kostnadstyp', r.costKind === 'purchase' ? 'Köpta frön' : r.costKind === 'free' ? 'Gratis lager' : 'Okänt pris'], ['Befintligt frölager', ownedText], ['Önskat antal', fmt.format(r.desired || state.plants)], ['Föreslaget antal', suggestedText], ['Faktiskt planterat', fmt.format(r.plants)], ['Bindande begränsning', constraintLabel(r.constraint)], ['Första köpet', gold(r.initialCost)], ['Pengar kvar', gold(r.moneyLeft)], ['Växtdagar', r.growthDays || r.growth], ['Antal produkter per planta och skörd', r.yieldCount], ['Skördetillfällen per planta', r.harvests], ['Basutfall, garanterat', fmt.format(r.unitsGuaranteed)], ['Förväntat utfall', expectedText], ['Normal kvalitet', fmt.format(r.normalUnits)], ['Gold kvalitet', fmt.format(r.goldUnits)], ['Totala intäkter', gold(r.revenue)], ['Totala kostnader', gold(r.cost)], ['Cash Flow', gold(r.cash)], ['ROI', pct(r.roi)], ['Cash Flow / day', r.daily == null ? '—' : gold(r.daily) + '/d'], ['Beräknade dagar', r.horizon]].map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('') + '</dl><p>' + (r.harvests ? 'Skördar på dag ' + (r.calendarDays || r.dates.map(n => (r.plantDay || state.day) + n)).map(d => d > 28 ? ((d - 1) % 28 + 1) + ' (+' + Math.floor((d - 1) / 28) + ' säs.)' : d).join(', ') + '.' : (r.skipReason || 'Ingen definierad skörd under vald period.')) + '</p>' + (r.qualityEstimated ? '<p>Automatisk kvalitet är ett förväntat medelvärde, inte en garanterad drop.</p>' : '') + (r.name === 'Cactus Fruit' ? '<p>Endast under skyddade odlingsförhållanden.</p>' : r.name === 'Qi Fruit' ? '<p>Kräver ett särskilt uppdrag.</p>' : '') + (r.offerNote ? '<p>' + r.offerNote + '</p>' : '') + '<h3>Anskaffningsplatser</h3><div class="source-list">' + r.sources.map(s => '<span class="source-tag">' + sourceDefs[s].label + '</span>').join('') + '</div>' + (r.sourceNote ? '<p>' + r.sourceNote + '</p>' : '') + '<p><small>Tabellen visar garanterat basutfall. Extra slumpskörd ingår bara i det förväntade utfallet. Okänt pris räknas inte som gratis. Pengar kvar gäller första köpet bland körbara plantor.</small></p><p><a target="_blank" rel="noopener" href="https://stardewvalleywiki.com/' + encodeURIComponent(r.seedWiki) + '">Fröets källor på Wiki</a> · <a target="_blank" rel="noopener" href="https://stardewvalleywiki.com/' + encodeURIComponent(r.name.replaceAll(' ', '_')) + '">Grödan på Wiki</a></p>';
-    $('detail').setAttribute('aria-labelledby', 'detail-title');
+    renderDetail(r);
     $('detail').showModal();
   }
 };
+$('detail').addEventListener('change', e => {
+  const name = $('detail-body').dataset.name;
+  const season = $('detail-body').dataset.season;
+  const r = lastRows.find(x => x.name === name && x.group === season); if (!r) return;
+  const units = harvestUnits(r);
+  if (e.target.id === 'process-percent') setProcess(name, units, Artisan.countFromPercent(units, e.target.value));
+  if (e.target.id === 'process-count') setProcess(name, units, e.target.value);
+});
 $('close').onclick = () => $('detail').close();
 $('detail').onclick = e => { if (e.target === $('detail')) $('detail').close() };
 syncControls();

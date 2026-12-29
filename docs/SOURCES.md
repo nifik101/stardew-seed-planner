@@ -57,6 +57,22 @@ Spelversion 1.6. Kontrolldatum 2026-12-29.
 | Greenhouse 120 rutor, alla säsonger | https://stardewvalleywiki.com/Greenhouse | Horisont valfri |
 | Ginger Island ignorerar säsong, 777 rutor på huvudfältet | https://stardewvalleywiki.com/Ginger_Island | Bevattnade rutor är inte modellerade |
 
+## Fas 4 · verifierat 2026-12-29
+
+Spelversion 1.6. Kontrolldatum 2026-12-29. Förädlingen ligger i `web/artisan.js`. Inga tredjepartsvärden är importerade.
+
+| Regel | Källa | Antagande |
+|---|---|---|
+| Preserves Jar: grönsak → Pickles, frukt → Jelly, 4000m, 2 × bas + 50 | https://stardewvalleywiki.com/Preserves_Jar, https://stardewvalleywiki.com/Pickles | Insatsens kvalitet påverkar inte produkten. Inläggning 06:00 ger färdig dag +2 |
+| Keg: grönsak → Juice 6000m, floor(2,25 × bas); frukt → vin 10000m, 3 × bas | https://stardewvalleywiki.com/Keg, https://stardewvalleywiki.com/Juice, https://stardewvalleywiki.com/Wine, https://stardewvalleywiki.com/Module:Calcsellprice | Wheat → Beer 200 g, Hops → Pale Ale 300 g, Tea Leaves → Green Tea 100 g, Unmilled Rice → 2 Vinegar à 100 g, Coffee Bean 5 → Coffee 150 g |
+| Dehydrator: 5 frukter, 1750m, floor(7,5 × bas) + 25; russin 600 g | https://stardewvalleywiki.com/Dehydrator, https://stardewvalleywiki.com/Dried_Fruit, https://stardewvalleywiki.com/Raisins | Samma typ och kvalitet. Rest under 5 säljs rå |
+| Cask endast källare: vin 14/28/56, öl 7/14/28, Pale Ale 9/17/34 dagar | https://stardewvalleywiki.com/Cask | Juice kan inte lagras. Standardmål guld |
+| Artisan +40 %, Coffee undantas | https://stardewvalleywiki.com/Artisan_Goods, https://stardewvalleywiki.com/Coffee | Coffee säljs via leveranslåda. Vinägerns Artisan-bonus är inte separat bekräftad på varusidan |
+| Direktförsäljning betalar samma dag, leveranslåda nästa morgon | https://stardewvalleywiki.com/Shipping | Hämtning samma dag som produkten är klar |
+| Potatis 80 g, Pickles 210 g, Juice 180 g | https://stardewvalleywiki.com/Potato, https://stardewvalleywiki.com/Vegetables | Normal kvalitet utan yrke |
+| Gödsel påverkar odling, inte maskin | fas 2-källor | Samma recept och tid oavsett gödsel |
+| Arbetstid per sats | — | 10 spelminuter per sats är ett kalkylantagande, inte ett wiki-värde |
+
 ## Speldata
 
 Börja med [Crops](https://stardewvalleywiki.com/Crops), [Parsnip Seeds](https://stardewvalleywiki.com/Parsnip_Seeds), [Farming](https://stardewvalleywiki.com/Farming), [Fertilizer](https://stardewvalleywiki.com/Fertilizer), [Shipping](https://stardewvalleywiki.com/Shipping) och [Artisan Goods](https://stardewvalleywiki.com/Artisan_Goods). Följ länkar till respektive gröda och maskin. Ange spelversion, URL och kontrolldatum per regel eller datagrupp. Prioritera verifierat spelbeteende vid konflikt.

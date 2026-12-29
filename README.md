@@ -2,7 +2,7 @@
 
 Vilken gröda ger bäst utfall den här säsongen med mina pengar, mina odlingsrutor och den arbetsinsats jag vill lägga?
 
-**Status** · Fas 1 och fas 2 är genomförda. Crops räknar med spelarens kapital, rutor, yrken, gödsel och odlingsplats. Food & Energy är oförändrad. GitHub är projektets huvudkälla. Sites uppdateras inte automatiskt.
+**Status** · Fas 1, fas 2 och fas 4 är genomförda. Crops räknar med spelarens kapital, rutor, yrken, gödsel och odlingsplats. Detaljvyn jämför förädling med samma skörd såld rå. Food & Energy är oförändrad. GitHub är projektets huvudkälla. Sites uppdateras inte automatiskt.
 
 ## Starta lokalt
 
@@ -15,7 +15,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory web
 ## Tester
 
 ```sh
-node --test tests/economy.test.js
+node --test
 ```
 
 ## Börja här
