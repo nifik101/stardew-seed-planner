@@ -1,6 +1,16 @@
 # Projektplan
 
-**Aktuellt** · Fas 1, fas 2, fas 3 och fas 4 genomförda. T1–T8 har körbara tester. Plant- och skördekalkylen ligger i `web/economy.js`. Kassaflödet ligger i den DOM-fria modulen `web/ledger.js`, som är den enda kassan. Förädlingen ligger i `web/artisan.js` och exporterar händelser utan egen saldomotor. Granskningsfynd i PR #3 är rättade: delad maskinkö, begränsat gratis lager och jordgubbars tillgänglighet. Säsongsgränsen vid valfri kalkylperiod är rättad i båda motorerna. Designriktning B med inslag från A och C är beslutad. Nästa steg är [5A – mockups av Crops](DESIGN.md). Visa periodens kassaflöde separat från prognosen för vinst och ROI. Kontrollera i webbläsaren att 15 Potato, 5 000 g, vår dag 1, 100 % förädling, en Preserves Jar och direktbetalning ger −900 g under våren och 9 600 g i slutvinst med nuvarande tvådagarsmodell.
+**Aktuellt** · Fas 1, fas 2, fas 3 och fas 4 genomförda. T1–T8 har körbara tester. Plant- och skördekalkylen ligger i `web/economy.js`. Kassaflödet ligger i den DOM-fria modulen `web/ledger.js`, som är den enda kassan. Förädlingen ligger i `web/artisan.js` och exporterar händelser utan egen saldomotor. Granskningsfynd i PR #3 är rättade: delad maskinkö, begränsat gratis lager och jordgubbars tillgänglighet. Säsongsgränsen vid valfri kalkylperiod är rättad i båda motorerna. Tre tillgänglighetsfel är rättade: Speed-Gro före upplåsning, Hyper Speed-Gro som 0 g, och år 2-frön i år 1. Designriktning B med inslag från A och C är beslutad. Nästa steg är [5A – mockups av Crops](DESIGN.md). Visa periodens kassaflöde separat från prognosen för vinst och ROI. Kontrollera i webbläsaren att 15 Potato, 5 000 g, vår dag 1, 100 % förädling, en Preserves Jar och direktbetalning ger −900 g under våren och 9 600 g i slutvinst med nuvarande tvådagarsmodell.
+
+## Tillgänglighet för gödsel och år 2-frön
+
+Rättad efter reproduktion mot `main` 233f482. Ledger tillämpade Speed-Gro även när `fertilizerOffer` sade att gödseln inte gick att köpa. Hyper Speed-Gro saknade guldpris och läckte som 0 g i kassan. Garlic, Red Cabbage, Artichoke och Unmilled Rice köptes hos Pierre redan år 1 trots att butiken säljer dem från år 2.
+
+- Parsnip dag 1 år 1, 500 g, 60 rutor, Deluxe Speed-Gro: tidigare 7 320 g, nu 4 620 g, samma som utan gödsel. Växttid 4 dagar. Ingen gödselkostnad.
+- Speed-Gro vår dag 1 år 1 utan lager förkortar inte första sådden. Från dag 15 kan den köpas för 100 g. Eget lager ger fortfarande 3 dagar.
+- Hyper Speed-Gro utan lager ger okänd kostnad, inte 0 g. Receptet kostar 30 Qi Gems; det räknas inte om till guld.
+- År 1 spärrar Pierre- och Night Market-köp av Garlic, Red Cabbage, Artichoke och Rice Shoot. År 2 fungerar köpen. Blueberry år 1 är oförändrad.
+- **Status 2026-12-29** · `node --test tests/availability.test.js`: 16 tester, 0 fel. Hela sviten `node --test`: 141 tester, 0 fel. Sites är oförändrad.
 
 ## Säsongsgräns vid valfri kalkylperiod
 

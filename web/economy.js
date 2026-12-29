@@ -188,6 +188,9 @@
 
   const STARTING_PARSNIP_SEEDS = 15;
   const STRAWBERRY_EGG_DAY = 13;
+  // Pierre and Night Market sell these only from year 2. Checked 2026-12-29, version 1.6.
+  // Sources: Garlic Seeds, Rice Shoot, Red Cabbage Seeds, Artichoke Seeds, Pierre's General Store, Night Market.
+  const YEAR2_SHOP_SEEDS = new Set(['Garlic', 'Red Cabbage', 'Artichoke', 'Unmilled Rice']);
 
   // DaysInPhase from Stardew Valley Wiki crop stage tables, checked 2026-12-29, version 1.6.
   // Speed-Gro shortens these phases via HoeDirt.applySpeedIncreases. Regrowth is unchanged.
@@ -317,6 +320,28 @@
     return day <= STRAWBERRY_EGG_DAY;
   }
 
+  function scenarioYear(opts) {
+    return opts && opts.year != null ? opts.year : 1;
+  }
+
+  function year2ShopSeedLocked(crop, opts) {
+    return YEAR2_SHOP_SEEDS.has(crop.name) && scenarioYear(opts) < 2;
+  }
+
+  function shopSellsSeed(crop, shop, opts) {
+    if (!year2ShopSeedLocked(crop, opts)) return true;
+    return shop !== 'pierre' && shop !== 'night';
+  }
+
+  function year2GoldPurchaseBlocked(crop, opts, remainingOwned) {
+    if (!year2ShopSeedLocked(crop, opts)) return false;
+    if (remainingOwned > 0) return false;
+    const source = (opts && opts.source) || 'all';
+    if (source === 'all' || purchaseShops.includes(source)) return true;
+    if (Array.isArray(opts && opts.shops) && opts.shops.some((shop) => purchaseShops.includes(shop))) return true;
+    return false;
+  }
+
   function selectSeedOffer(crop, opts) {
     const source = opts.source || 'all';
     const day = opts.day == null ? 1 : opts.day;
@@ -335,6 +360,10 @@
     for (const shop of shops) {
       const price = crop.offers[shop];
       if (price == null) continue;
+      if (!shopSellsSeed(crop, shop, opts)) {
+        notes.push(crop.name + ' säljs hos den butiken från år 2.');
+        continue;
+      }
       if (shop === 'egg' && crop.name === 'Strawberry' && !eggShopOpen(day) && !ownedSeeds) {
         notes.push('Egg Festival (dag 13) har passerat. Inget fler köp den säsongen.');
         continue;
@@ -381,6 +410,9 @@
     if (remaining > 0) return {ok: true, reason: null};
     if (eggPurchaseMissed(crop, opts, remaining)) {
       return {ok: false, reason: 'Inga jordgubbsfrön. Egg Festival var dag 13.'};
+    }
+    if (year2GoldPurchaseBlocked(crop, opts, remaining)) {
+      return {ok: false, reason: crop.name + ' säljs hos Pierre från år 2.'};
     }
     const offer = selectSeedOffer(crop, {...opts, remainingOwned: remaining});
     if (offer.costKind === 'purchase') return {ok: true, reason: null};
@@ -749,17 +781,19 @@
     const location = opts.location || 'farm';
     const offer = selectSeedOffer(crop, {...opts, day});
     const fert = fertilizerOffer({...opts, group, day});
-    const fertLevel = fert.available && fertilizerDefs[fert.id] && fertilizerDefs[fert.id].kind === 'quality' ? fertilizerDefs[fert.id].level : 0;
-    const growthDays = boostedGrowthDays(crop, fert.available ? opts : {...opts, fertilizer: 'none'});
+    const fertUsable = !!fert.available;
+    const fertLevel = fertUsable && fertilizerDefs[fert.id] && fertilizerDefs[fert.id].kind === 'quality' ? fertilizerDefs[fert.id].level : 0;
+    const growthDays = boostedGrowthDays(crop, fertUsable ? opts : {...opts, fertilizer: 'none'});
     const ownedSeeds = ownedSeedCount(crop, opts);
   const deferEggPurchase = crop.name === 'Strawberry' && offer.shop === 'egg' && offer.costKind === 'purchase' && !ownedSeeds && day < STRAWBERRY_EGG_DAY;
     const plantDay = deferEggPurchase ? STRAWBERRY_EGG_DAY : day;
     const seedUnit = offer.costKind === 'purchase' ? offer.seed : offer.costKind === 'free' ? 0 : null;
-    const fertUnit = fert.kind === 'unknown' || fert.kind === 'unavailable' ? null : (fert.cost || 0);
+    const fertUnit = !fertUsable ? 0 : (fert.kind === 'unknown' ? null : (fert.cost || 0));
     const unitCost = seedUnit == null || fertUnit == null ? null : seedUnit + fertUnit;
     const planned = harvestOffsets(crop, group, plantDay, period, {...opts, location, day: plantDay, startDay: day, growthDays});
     const missedEgg = eggPurchaseMissed(crop, {...opts, day}, ownedSeeds);
-    const plantingViable = planned.length > 0 && canGrowHere(crop, group, location) && crop.growth && crop.name !== 'Mixed Seeds' && !missedEgg;
+    const acquire = canAcquireSeeds(crop, {...opts, day, group}, ownedSeeds);
+    const plantingViable = planned.length > 0 && canGrowHere(crop, group, location) && crop.growth && crop.name !== 'Mixed Seeds' && !missedEgg && acquire.ok;
     const useBudget = opts.capital != null || opts.maxTiles != null || opts.desired != null;
     const suggested = plantingViable && useBudget
       ? allocatePlants({capital: opts.capital, unitCost: unitCost == null ? null : unitCost, maxTiles: opts.maxTiles, desired})
@@ -858,7 +892,9 @@
     else if (!canGrowHere(crop, group, location)) skipReason = 'Grödan växer inte under vald säsong på gården.';
     else if (!plantingViable) skipReason = missedEgg
       ? 'Inga jordgubbsfrön. Egg Festival var dag 13.'
-      : 'Hinner inte skördas före periodens slut.';
+      : (!acquire.ok && acquire.reason)
+        ? acquire.reason
+        : 'Hinner inte skördas före periodens slut.';
     else if (harvests === 0 && budgetPlants === 0 && opts.capital != null && unitCost != null && unitCost > 0 && opts.capital < unitCost) {
       skipReason = 'Otillräckligt kapital för minsta planteringsköp.';
     } else if (harvests === 0) skipReason = 'Inga plantor ryms inom kapital, rutor eller önskat antal.';
@@ -886,7 +922,7 @@
       constraint, moneyLeft, initialCost,
       suggestedPlants: plantingViable ? suggested.plants : 0, ownedSeeds, capitalSnapshot,
       skipReason, qualityMode: mode, qualityEstimated: mode === 'auto',
-      fertilizer: fert.id, fertilizerCost: fertCost
+      fertilizer: fertUsable ? fert.id : 'none', fertilizerCost: fertCost
     };
   }
 
@@ -895,6 +931,7 @@
     cropByName, selectSeedOffer, harvestOffsets, calculate, purchaseShops, ownedSeedCount,
     allocatePlants, fertilizerDefs, fertilizerOffer, defaultProfile, normalizeProfile,
     boostedGrowthDays, lastSeasonDay, reportEndDay, canGrowHere, yieldPerHarvest, unitRevenue,
-    eggShopOpen, eggPurchaseMissed, firstPlantDay, canAcquireSeeds, planCyclePlanting
+    eggShopOpen, eggPurchaseMissed, firstPlantDay, canAcquireSeeds, planCyclePlanting,
+    year2ShopSeedLocked
   };
 });
