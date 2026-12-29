@@ -8,13 +8,38 @@ const groups = [
   {code: 'W', name: 'Special', icon: '❄️', members: 'Winter Seeds|Powdermelon'}
 ];
 const seasonNames = {S: 'Spring', U: 'Summer', F: 'Fall', W: 'Winter'}, seasonIcons = {S: '🌷', U: '☀️', F: '🍂', W: '❄️'};
-const state = {group: 'all', day: 1, period: 'season', query: '', source: 'all', plants: 10, quality: 0, sort: {all: {key: 'daily', dir: -1}}};
+const PROFILE_KEY = 'stardew-seed-planner-profile';
+const state = Object.assign(Economy.defaultProfile(), {sort: {all: {key: 'daily', dir: -1}}});
+function loadProfile() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null');
+    if (saved) Object.assign(state, Economy.normalizeProfile(saved));
+  } catch (err) { /* lokal profil är valfri */ }
+}
+function saveProfile() {
+  const copy = Economy.normalizeProfile(state);
+  localStorage.setItem(PROFILE_KEY, JSON.stringify(copy));
+}
+loadProfile();
 const fmt = new Intl.NumberFormat('sv-SE', {maximumFractionDigits: 2});
 const gold = n => n == null ? '—' : fmt.format(n) + 'g';
 const pct = n => n == null ? '—' : fmt.format(n) + '%';
-const columns = [['name', 'Crop'], ['seasons', 'Season'], ['growth', 'Growth Time'], ['seed', 'Seed Price'], ['normal', 'Normal Price'], ['gold', 'Gold Price · källa'], ['goldGame', 'Gold Price · spel'], ['feature', 'Features'], ['sources', 'Anskaffningsplats'], ['harvests', 'Harvests'], ['units', 'Skörd totalt'], ['roi', 'ROI'], ['cash', 'Cash Flow'], ['daily', 'Cash Flow / day'], ['action', 'Action']];
-function calculate(c, group, day = state.day, period = state.period, plants = state.plants, quality = state.quality) {
-  return Economy.calculate(c, {group, day, period, plants, quality, source: state.source, outcome: 'base'});
+const columns = [['name', 'Crop'], ['seasons', 'Season'], ['growth', 'Growth Time'], ['seed', 'Seed Price'], ['normal', 'Normal Price'], ['gold', 'Gold Price · källa'], ['goldGame', 'Gold Price · spel'], ['feature', 'Features'], ['sources', 'Anskaffningsplats'], ['plants', 'Plantor'], ['constraint', 'Begränsning'], ['moneyLeft', 'Kvar'], ['harvests', 'Harvests'], ['units', 'Skörd totalt'], ['roi', 'ROI'], ['cash', 'Cash Flow'], ['daily', 'Cash Flow / day'], ['action', 'Action']];
+function calcOpts(group, outcome) {
+  return {
+    group, day: state.day, period: state.period, plants: state.plants, desired: state.plants,
+    quality: state.qualityMode === 'manual' ? state.quality : 0, qualityMode: state.qualityMode,
+    source: state.source, outcome: outcome || 'base', capital: state.capital, maxTiles: state.maxTiles,
+    year: state.year, farming: state.farming, farmingBuff: state.farmingBuff, foraging: state.foraging,
+    profession5: state.profession5, profession10: state.profession10, professionForage10: state.professionForage10,
+    fertilizer: state.fertilizer, fertilizerOwned: state.fertilizerOwned, location: state.location, horizonDays: state.horizonDays
+  };
+}
+function calculate(c, group) {
+  return Economy.calculate(c, calcOpts(group, 'base'));
+}
+function constraintLabel(value) {
+  return value === 'tiles' ? 'Rutor' : value === 'capital' ? 'Kapital' : value === 'desired' ? 'Önskat antal' : '—';
 }
 const $ = id => document.getElementById(id);
 $('day').innerHTML = Array.from({length: 28}, (_, i) => '<option value="' + (i + 1) + '">' + (i + 1) + '</option>').join('');
@@ -28,11 +53,58 @@ $('source').onchange = e => { state.source = e.target.value; render() };
 function updatePlants() { const n = Number($('plants').value); if (!Number.isFinite(n) || n < 1 || n > 1000000 || !Number.isInteger(n)) return; state.plants = n; render() }
 $('plants').addEventListener('input', updatePlants);
 $('plants').addEventListener('change', () => { $('plants').value = state.plants });
+function optionalInt(id, key, min) {
+  const raw = $(id).value;
+  if (raw === '') { state[key] = null; render(); return; }
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < min || !Number.isInteger(n)) return;
+  state[key] = n; render();
+}
+$('capital').addEventListener('input', () => optionalInt('capital', 'capital', 0));
+$('tiles').addEventListener('input', () => optionalInt('tiles', 'maxTiles', 1));
+$('horizon').addEventListener('input', () => optionalInt('horizon', 'horizonDays', 1));
 function setQuality(value) { if (value === '') return; let n = Number(value); if (!Number.isFinite(n) || n < 0 || n > 100 || !Number.isInteger(n)) return; state.quality = n; $('quality').value = n; $('quality-number').value = n; render() }
 $('quality').oninput = e => setQuality(e.target.value);
 $('quality-number').oninput = e => setQuality(e.target.value);
 $('quality-number').onchange = () => { $('quality-number').value = state.quality };
-const sortValue = (r, k) => k === 'growth' ? (r.growth || null) : k === 'sources' ? r.sources.map(s => sourceDefs[s].short).join(', ') : r[k];
+$('quality-mode').onchange = e => { state.qualityMode = e.target.value; render() };
+$('location').onchange = e => { state.location = e.target.value; render() };
+$('year').onchange = e => { state.year = +e.target.value; render() };
+$('farming').oninput = e => { const n = +e.target.value; if (n >= 0 && n <= 10) { state.farming = n; render() } };
+$('farming-buff').oninput = e => { const n = +e.target.value; if (n >= 0 && n <= 4) { state.farmingBuff = n; render() } };
+$('foraging').oninput = e => { const n = +e.target.value; if (n >= 0 && n <= 10) { state.foraging = n; render() } };
+$('profession5').onchange = e => { state.profession5 = e.target.value; render() };
+$('profession10').onchange = e => { state.profession10 = e.target.value; render() };
+$('botanist').onchange = e => { state.professionForage10 = e.target.value; render() };
+$('fertilizer').innerHTML = Object.entries(Economy.fertilizerDefs).map(([id, def]) => '<option value="' + id + '">' + def.label + '</option>').join('');
+$('fertilizer').onchange = e => { state.fertilizer = e.target.value; render() };
+$('fertilizer-owned').onchange = e => { state.fertilizerOwned = e.target.value === 'yes'; render() };
+$('reset-profile').onclick = () => { Object.assign(state, Economy.defaultProfile()); localStorage.removeItem(PROFILE_KEY); syncControls(); render() };
+function syncControls() {
+  $('day').value = state.day;
+  $('period').value = state.period;
+  $('query').value = state.query;
+  $('source').value = state.source;
+  $('plants').value = state.plants;
+  $('capital').value = state.capital == null ? '' : state.capital;
+  $('tiles').value = state.maxTiles == null ? '' : state.maxTiles;
+  $('horizon').value = state.horizonDays == null ? '' : state.horizonDays;
+  $('quality-mode').value = state.qualityMode;
+  $('quality').value = state.quality;
+  $('quality-number').value = state.quality;
+  $('location').value = state.location;
+  $('year').value = state.year;
+  $('farming').value = state.farming;
+  $('farming-buff').value = state.farmingBuff;
+  $('foraging').value = state.foraging;
+  $('profession5').value = state.profession5;
+  $('profession10').value = state.profession10;
+  $('botanist').value = state.professionForage10;
+  $('fertilizer').value = state.fertilizer;
+  $('fertilizer-owned').value = state.fertilizerOwned ? 'yes' : 'no';
+  for (let b of $('tabs').children) b.setAttribute('aria-pressed', String(b.dataset.group === state.group));
+}
+const sortValue = (r, k) => k === 'growth' ? (r.growthDays || r.growth || null) : k === 'sources' ? r.sources.map(s => sourceDefs[s].short).join(', ') : r[k];
 function sourceBadges(r) {
   const all = r.sources; const ordered = state.source !== 'all' && all.includes(state.source) ? [state.source, ...all.filter(s => s !== state.source)] : all;
   return '<div class="source-list" title="' + all.map(s => sourceDefs[s].label).join(' • ').replaceAll('"', '&quot;') + '">' + ordered.slice(0, 3).map(s => '<span class="source-tag' + (state.source === s ? ' active' : '') + '">' + sourceDefs[s].short + '</span>').join('') + (all.length > 3 ? '<span class="source-more">+' + (all.length - 3) + '</span>' : '') + '</div>';
@@ -44,9 +116,8 @@ function shopLabel(r) {
   return sourceDefs[r.shop] ? sourceDefs[r.shop].short : r.shop;
 }
 function valueCell(r, k) {
-  if (k === 'name') return '<div class="crop-name"><span class="crop-icon">' + r.icon + '</span>' + r.name + '</div>';
+  if (k === 'name') return '<div class="crop-name"><span class="crop-icon">' + r.icon + '</span>' + r.name + (r.harvests ? '' : '<small class="skip-reason">' + (r.skipReason || '') + '</small>') + '</div>';
   if (k === 'seasons') return '<span class="season-icons" title="' + [...r.seasons].map(s => seasonNames[s]).join(', ') + '" aria-label="' + [...r.seasons].map(s => seasonNames[s]).join(', ') + '">' + [...r.seasons].map(s => seasonIcons[s]).join('') + '</span>';
-  if (k === 'growth') return r.growth ? (r.growth + ' d' + (r.regrow ? ' <span style="color:#816d4c">+' + r.regrow + ' d</span>' : '')) : '?';
   if (k === 'sources') return sourceBadges(r);
   if (k === 'units') return fmt.format(r.units);
   if (k === 'feature') return '<span class="feature">' + r.feature + '</span>';
@@ -54,27 +125,45 @@ function valueCell(r, k) {
   if (k === 'harvests') return r.harvests;
   if (k === 'roi') return pct(r.roi);
   if (k === 'seed') return r.costKind === 'unknown' ? '—' : gold(r.seed);
+  if (k === 'plants') return fmt.format(r.plants);
+  if (k === 'constraint') return constraintLabel(r.constraint);
+  if (k === 'moneyLeft') return gold(r.moneyLeft);
+  if (k === 'growth') return r.growthDays ? (r.growthDays + ' d' + (r.regrow ? ' <span style="color:#816d4c">+' + r.regrow + ' d</span>' : '')) : '?';
   return gold(r[k]);
 }
 let lastRows = [];
 function render() {
   let all = [];
-  let tables = groups.filter(g => state.group === 'all' || state.group === g.code).map(g => {
-    let rows = g.members.split('|').map(name => crops.find(c => c.name === name)).filter(c => c.name.toLowerCase().includes(state.query) && (state.source === 'all' || c.sources.includes(state.source))).map(c => calculate(c, g.code)); all.push(...rows);
+  const indoor = state.location !== 'farm';
+  const calendar = state.group === 'all' ? 'S' : state.group;
+  const sections = indoor
+    ? [{code: calendar, name: state.location === 'greenhouse' ? 'Greenhouse' : 'Ginger Island', icon: state.location === 'greenhouse' ? '🏡' : '🏝️', members: [...new Set(groups.flatMap(g => g.members.split('|')))].join('|')}]
+    : groups.filter(g => state.group === 'all' || state.group === g.code);
+  let tables = sections.map(g => {
+    let rows = g.members.split('|').map(name => crops.find(c => c.name === name)).filter(c => c && c.name.toLowerCase().includes(state.query) && (state.source === 'all' || c.sources.includes(state.source))).map(c => calculate(c, indoor ? calendar : g.code)); all.push(...rows);
     const sort = state.sort[g.code] || state.sort.all;
     const head = columns.map(([key, label]) => '<th scope="col" class="' + (key === 'gold' ? 'price-reference' : '') + '" aria-sort="' + (sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none') + '"><button data-sort="' + key + '" data-season="' + g.code + '">' + label + '<span class="sort">' + (sort.key === key ? (sort.dir === 1 ? '▲' : '▼') : '↕') + '</span></button></th>').join('');
-    const body = sortRows(rows, sort).map(r => '<tr>' + columns.map(([k]) => { let classes = (['seed', 'normal', 'gold', 'goldGame', 'harvests', 'units', 'roi', 'cash', 'daily'].includes(k) ? 'num ' : '') + (['roi', 'cash', 'daily'].includes(k) ? 'calculated ' : '') + (typeof r[k] === 'number' && r[k] < 0 ? 'negative ' : '') + (k === 'gold' ? 'price-reference ' : k === 'goldGame' ? 'price-gold ' : '') + (r[k] == null || (k === 'seed' && r.costKind === 'unknown') ? 'unavailable' : ''); return '<td class="' + classes + '">' + valueCell(r, k) + '</td>' }).join('') + '</tr>').join('');
+    const body = sortRows(rows, sort).map(r => '<tr>' + columns.map(([k]) => { let classes = (['seed', 'normal', 'gold', 'goldGame', 'plants', 'moneyLeft', 'harvests', 'units', 'roi', 'cash', 'daily'].includes(k) ? 'num ' : '') + (['roi', 'cash', 'daily'].includes(k) ? 'calculated ' : '') + (typeof r[k] === 'number' && r[k] < 0 ? 'negative ' : '') + (k === 'gold' ? 'price-reference ' : k === 'goldGame' ? 'price-gold ' : '') + (r[k] == null || (k === 'seed' && r.costKind === 'unknown') ? 'unavailable' : ''); return '<td class="' + classes + '">' + valueCell(r, k) + '</td>' }).join('') + '</tr>').join('');
     return '<section class="section"><h2 class="season-title">' + g.icon + ' ' + g.name + ' <small>' + rows.length + ' grödor</small></h2><div class="tablewrap"><table><thead><tr>' + head + '</tr></thead><tbody>' + body + (body ? '' : '<tr><td class="empty" colspan="' + columns.length + '">Inga matchande grödor.</td></tr>') + '</tbody></table></div></section>'
   });
   lastRows = all; $('tables').innerHTML = tables.join('');
   const splitGold = state.plants * state.quality / 100;
   $('quality-split').textContent = fmt.format(state.plants - splitGold) + ' normal · ' + fmt.format(splitGold) + ' gold per ' + fmt.format(state.plants) + ' produkter';
   $('normal-segment').style.width = (100 - state.quality) + '%'; $('gold-segment').style.width = state.quality + '%';
-  $('plants-label').textContent = fmt.format(state.plants) + ' plantor';
-  $('price-mode').textContent = state.quality ? ((100 - state.quality) + '% Normal · ' + state.quality + '% Gold') : 'Normal Price';
+  $('plants-label').textContent = 'önskat ' + fmt.format(state.plants);
+  $('price-mode').textContent = state.qualityMode === 'auto' ? 'Förväntad kvalitet' : state.qualityMode === 'normal' || !state.quality ? 'Normal Price' : ((100 - state.quality) + '% Normal · ' + state.quality + '% Gold');
+  $('plan-label').textContent = (state.capital == null ? 'kapital fritt' : fmt.format(state.capital) + ' g') + ' · ' + (state.maxTiles == null ? 'rutor fria' : state.maxTiles + ' rutor') + ' · ' + (state.location === 'farm' ? 'Farm' : state.location === 'greenhouse' ? 'Greenhouse' : 'Ginger Island');
+  $('quality-manual').hidden = state.qualityMode !== 'manual';
+  $('profession5-field').hidden = state.farming < 5;
+  $('profession10-field').hidden = state.farming < 10;
+  $('botanist-field').hidden = state.foraging < 10;
+  $('horizon-field').hidden = state.location === 'farm';
+  const fert = Economy.fertilizerOffer({fertilizer: state.fertilizer, fertilizerOwned: state.fertilizerOwned, year: state.year, group: state.group === 'all' ? 'S' : state.group, day: state.day});
+  $('fertilizer-note').textContent = fert.note || 'En gödseltyp per ruta.';
   for (const node of document.querySelectorAll('.season-data')) node.classList.toggle('active', state.group === node.dataset.code);
-  $('days-label').textContent = state.period === 'season' ? (29 - state.day) + ' dagar kvar' : state.period === 'first' ? 'första skörden' : 'flera växtsäsonger';
+  $('days-label').textContent = state.horizonDays ? state.horizonDays + ' dagars horisont' : state.period === 'season' ? (29 - state.day) + ' dagar kvar' : state.period === 'first' ? 'första skörden' : 'flera växtsäsonger';
   $('count').textContent = new Set(all.map(r => r.name)).size + ' unika grödor';
+  saveProfile();
   $('leaders').innerHTML = [['roi', 'HÖGST ROI', pct], ['cash', 'HÖGST CASH FLOW', gold], ['daily', 'HÖGST CASH FLOW / DAG', n => n == null ? '—' : gold(n) + '/d']].map(([key, title, formatter]) => {
     let ranked = all.filter(r => r[key] != null).sort((a, b) => b[key] - a[key] || a.name.localeCompare(b.name)); let winner = ranked[0];
     return '<article class="card"><small>' + title + '</small><h2>' + (winner ? winner.icon + ' ' + winner.name : '—') + '</h2><div class="metric">' + formatter(winner?.[key]) + '</div><p>' + (winner ? seasonIcons[winner.group] + ' ' + seasonNames[winner.group] + ' · ' + winner.harvests + ' skördar' : 'Inget tillgängligt resultat') + '</p></article>'
@@ -84,12 +173,13 @@ $('tables').onclick = e => {
   let sort = e.target.closest('[data-sort]'); if (sort) { let g = sort.dataset.season, k = sort.dataset.sort, old = state.sort[g] || state.sort.all; state.sort[g] = {key: k, dir: old.key === k ? -old.dir : ['name', 'seasons', 'feature', 'sources', 'action', 'growth', 'seed'].includes(k) ? 1 : -1}; render(); return }
   let btn = e.target.closest('[data-name]'); if (btn) {
     let r = lastRows.find(x => x.name === btn.dataset.name && x.group === btn.dataset.season); if (!r) return;
-    const expected = Economy.calculate(crops.find(c => c.name === r.name), {group: r.group, day: state.day, period: state.period, plants: state.plants, quality: state.quality, source: state.source, outcome: 'expected'});
+    const expected = Economy.calculate(crops.find(c => c.name === r.name), calcOpts(r.group, 'expected'));
     const expectedText = expected.units === r.unitsGuaranteed ? 'samma som basutfallet' : fmt.format(expected.units) + ' produkter, uppskattat';
-    $('detail-body').innerHTML = '<h2>' + r.icon + ' ' + r.name + '</h2><p>' + seasonNames[r.group] + ' · planteringsdag ' + (r.plantDay || state.day) + '</p><dl>' + [['Normal Price', gold(r.normal)], ['Gold Price (originalkälla)', gold(r.gold)], ['Gold Price (spel)', gold(r.goldGame)], ['Vald butik', shopLabel(r)], ['Fröpris', r.costKind === 'unknown' ? '—' : gold(r.seed)], ['Kostnadstyp', r.costKind === 'purchase' ? 'Köpta frön' : r.costKind === 'free' ? 'Gratis lager' : 'Okänt pris'], ['Plantor', fmt.format(r.plants)], ['Antal produkter per planta och skörd', r.yieldCount], ['Skördetillfällen per planta', r.harvests], ['Basutfall, garanterat', fmt.format(r.unitsGuaranteed)], ['Förväntat utfall', expectedText], ['Normal kvalitet', fmt.format(r.normalUnits)], ['Gold kvalitet', fmt.format(r.goldUnits)], ['Totala intäkter', gold(r.revenue)], ['Totala frökostnader', gold(r.cost)], ['Cash Flow', gold(r.cash)], ['ROI', pct(r.roi)], ['Cash Flow / day', r.daily == null ? '—' : gold(r.daily) + '/d'], ['Beräknade dagar', r.horizon]].map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('') + '</dl><p>' + (r.harvests ? 'Skördar på dag ' + (r.calendarDays || r.dates.map(n => (r.plantDay || state.day) + n)).map(d => d > 28 ? ((d - 1) % 28 + 1) + ' (+' + Math.floor((d - 1) / 28) + ' säs.)' : d).join(', ') + '.' : 'Ingen definierad skörd under vald period.') + '</p>' + (r.name === 'Cactus Fruit' ? '<p>Endast under skyddade odlingsförhållanden.</p>' : r.name === 'Qi Fruit' ? '<p>Kräver ett särskilt uppdrag.</p>' : '') + (r.offerNote ? '<p>' + r.offerNote + '</p>' : '') + '<h3>Anskaffningsplatser</h3><div class="source-list">' + r.sources.map(s => '<span class="source-tag">' + sourceDefs[s].label + '</span>').join('') + '</div>' + (r.sourceNote ? '<p>' + r.sourceNote + '</p>' : '') + '<p><small>Tabellen visar garanterat basutfall. Extra slumpskörd ingår bara i det förväntade utfallet. Okänt pris räknas inte som gratis.</small></p><p><a target="_blank" rel="noopener" href="https://stardewvalleywiki.com/' + encodeURIComponent(r.seedWiki) + '">Fröets källor på Wiki</a> · <a target="_blank" rel="noopener" href="https://stardewvalleywiki.com/' + encodeURIComponent(r.name.replaceAll(' ', '_')) + '">Grödan på Wiki</a></p>';
+    $('detail-body').innerHTML = '<h2>' + r.icon + ' ' + r.name + '</h2><p>' + seasonNames[r.group] + ' · planteringsdag ' + (r.plantDay || state.day) + '</p><dl>' + [['Normal Price', gold(r.normal)], ['Gold Price (originalkälla)', gold(r.gold)], ['Gold Price (spel)', gold(r.goldGame)], ['Vald butik', shopLabel(r)], ['Fröpris', r.costKind === 'unknown' ? '—' : gold(r.seed)], ['Kostnadstyp', r.costKind === 'purchase' ? 'Köpta frön' : r.costKind === 'free' ? 'Gratis lager' : 'Okänt pris'], ['Önskat antal', fmt.format(r.desired || state.plants)], ['Faktiskt antal', fmt.format(r.plants)], ['Bindande begränsning', constraintLabel(r.constraint)], ['Första köpet', gold(r.initialCost)], ['Pengar kvar', gold(r.moneyLeft)], ['Växtdagar', r.growthDays || r.growth], ['Antal produkter per planta och skörd', r.yieldCount], ['Skördetillfällen per planta', r.harvests], ['Basutfall, garanterat', fmt.format(r.unitsGuaranteed)], ['Förväntat utfall', expectedText], ['Normal kvalitet', fmt.format(r.normalUnits)], ['Gold kvalitet', fmt.format(r.goldUnits)], ['Totala intäkter', gold(r.revenue)], ['Totala kostnader', gold(r.cost)], ['Cash Flow', gold(r.cash)], ['ROI', pct(r.roi)], ['Cash Flow / day', r.daily == null ? '—' : gold(r.daily) + '/d'], ['Beräknade dagar', r.horizon]].map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('') + '</dl><p>' + (r.harvests ? 'Skördar på dag ' + (r.calendarDays || r.dates.map(n => (r.plantDay || state.day) + n)).map(d => d > 28 ? ((d - 1) % 28 + 1) + ' (+' + Math.floor((d - 1) / 28) + ' säs.)' : d).join(', ') + '.' : (r.skipReason || 'Ingen definierad skörd under vald period.')) + '</p>' + (r.qualityEstimated ? '<p>Automatisk kvalitet är ett förväntat medelvärde, inte en garanterad drop.</p>' : '') + (r.name === 'Cactus Fruit' ? '<p>Endast under skyddade odlingsförhållanden.</p>' : r.name === 'Qi Fruit' ? '<p>Kräver ett särskilt uppdrag.</p>' : '') + (r.offerNote ? '<p>' + r.offerNote + '</p>' : '') + '<h3>Anskaffningsplatser</h3><div class="source-list">' + r.sources.map(s => '<span class="source-tag">' + sourceDefs[s].label + '</span>').join('') + '</div>' + (r.sourceNote ? '<p>' + r.sourceNote + '</p>' : '') + '<p><small>Tabellen visar garanterat basutfall. Extra slumpskörd ingår bara i det förväntade utfallet. Okänt pris räknas inte som gratis. Pengar kvar gäller första köpet.</small></p><p><a target="_blank" rel="noopener" href="https://stardewvalleywiki.com/' + encodeURIComponent(r.seedWiki) + '">Fröets källor på Wiki</a> · <a target="_blank" rel="noopener" href="https://stardewvalleywiki.com/' + encodeURIComponent(r.name.replaceAll(' ', '_')) + '">Grödan på Wiki</a></p>';
     $('detail').showModal()
   }
 };
 $('close').onclick = () => $('detail').close();
 $('detail').onclick = e => { if (e.target === $('detail')) $('detail').close() };
+syncControls();
 render();

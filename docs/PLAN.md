@@ -1,6 +1,6 @@
 # Projektplan
 
-**Aktuellt** · Fas 1 genomförd. T1–T3 har körbara tester. Beräkningen ligger i `web/economy.js`, skild från DOM. Nästa steg är fas 2. Fas 2–5 återstår.
+**Aktuellt** · Fas 1 och fas 2 genomförda. T1–T4 har körbara tester. Beräkningen ligger i `web/economy.js`, skild från DOM. Nästa steg är fas 3. Fas 3–5 återstår.
 
 **Mål** · Inför och under en säsong ska spelaren kunna jämföra realistiska alternativ, se när pengarna blir tillgängliga och bedöma arbetsinsatsen. Visa både enkel direktförsäljning och effekten av att förädla en del av skörden.
 
@@ -20,6 +20,8 @@ Ordningen och beräkningsprinciperna nedan är initiala tekniska förslag. Budge
 - Säsong, startdag, startkapital, max aktiva rutor och önskat antal plantor är separata indata. Visa faktiskt antal, bindande begränsning, kostnad och pengar kvar. Jämför varje gröda med samma startläge.
 - Farming, relevanta professions, Foraging där det gäller, temporära bonusar, gödselkostnad och Speed-Gro. Visa bara relevanta val. Automatisk kvalitet samt manuellt läge och enbart normal kvalitet. Spara profil lokalt med återställning.
 - Farm, Greenhouse och Ginger Island med giltiga säsonger och valfri horisont. Visa alternativ som inte hinner skördas och varför. Kontrollera T4 och gränsfall där snabbare tillväxt ger en extra skörd.
+- **Status 2026-12-29** · Genomförd. `node --test tests/economy.test.js`: 40 tester, 0 fel. T4: 4 000 g, 20 g, 20 rutor, önskat 200 ger 20 plantor och 3 600 g kvar; 190 g ger 9 och 10 g kvar; önskat 5 ger 5. Speed-Gro gör att Parsnip dag 25 och Cauliflower dag 17 hinner skördas, och Blueberry får en femte skörd dag 28 utan kortare återväxt. Automatisk kvalitet är förväntat medel. Farm stoppar Parsnip på vintern; Greenhouse och Ginger Island gör det inte. Profil sparas lokalt med återställning. Sites är oförändrad.
+- **Kvar efter fas 2** · Återinvestering och senare frököp hör till fas 3. Pengar kvar gäller första köpet. Bevattnade ris- och tarorutor, sen gödsling efter plantering, jätteskördar och C#-flyttalsfallet för vissa 10-dagarsgrödor är avgränsade. Food & Energy använder fortfarande den duplicerade originaltabellen.
 
 ## 3. Kassaflöde och arbetskalender
 
