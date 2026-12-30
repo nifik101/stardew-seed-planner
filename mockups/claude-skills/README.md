@@ -1,6 +1,6 @@
 # Såfönstret
 
-Experiment C2, en interaktiv designprototyp för stardew-seed-planner. Den ändrar inget utanför `mockups/claude-skills/`.
+C2, Såfönstret, är vald funktionsbas för stardew-seed-planner. Beräkningarna ligger i `web/`.
 
 ## Starta
 
@@ -55,7 +55,7 @@ Frågorna besvaras i den här ordningen:
 
 ## Vad som är äkta och vad som är simulerat
 
-**Äkta.** Alla belopp på Odla kommer från `web/ledger.js`, `web/economy.js` och `web/artisan.js`. Prototypen läser dem utan att ändra dem. "Vad bromsar?" och "Kan det vänta?" är samma motor körd igen med ett ändrat värde. Äta använder samma formler som `web/food.js` på en utdragen kopia av dess data. Kopian görs med `node mockups/claude-skills/tools/extract-food.js`.
+**Äkta.** Alla belopp på Odla kommer från `web/ledger.js`, `web/economy.js` och `web/artisan.js`. Det gemensamma förädlingsvalet och maskinparken hanteras i `web/processing.js`. "Vad bromsar?" och "Kan det vänta?" är samma motor körd igen med ett ändrat värde. Äta använder samma formler som `web/food.js` på en utdragen kopia av dess data. Kopian görs med `node mockups/claude-skills/tools/extract-food.js`.
 
 **Förenklat eller simulerat.**
 
@@ -82,7 +82,7 @@ Frågorna besvaras i den här ordningen:
 | Säljsätt och återinvestering | Villkor, Sälja |
 | Kassagraf | Kurvan |
 | Arbetskalender | Köplappen, Dag för dag |
-| Förädling | Köplappen, Förädla |
+| Förädling | Raden ovanför diagrammet för alla grödor, och köplappen, Förädla, för en enskild gröda |
 | Detaljrutans siffror, källor och wikilänkar | Köplappen, Siffror |
 | Food & Energy | Vyn Äta |
 
@@ -90,11 +90,7 @@ Frågorna besvaras i den här ordningen:
 
 Motorn prövar gödsel och årsspärrar vid varje sådd sedan [PR #8](https://github.com/nifik101/stardew-seed-planner/pull/8). Prototypen skickar därför gödselvalet oförändrat.
 
-Det här är inte ändrat i motorerna. Prototypen går runt de två första punkterna i `js/model.js`.
-
-- Cactus Fruit tillåts på gården.
-- Priserna på Night Market gäller i motorn året om.
-- Yrket Artisan stöds av motorn men går inte att välja i dagens gränssnitt.
+Priserna på Night Market gäller i motorn året om. Prototypen går runt det i `js/model.js`.
 
 ## Rättigheter
 

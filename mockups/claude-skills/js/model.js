@@ -4,7 +4,7 @@ window.Model = (function () {
   'use strict';
   const Economy = window.CropEconomy;
   const Ledger = window.CropLedger;
-  const Artisan = window.CropArtisan;
+  const Processing = window.CropProcessing;
 
   const SEASONS = [
     {code: 'S', name: 'Vår'}, {code: 'U', name: 'Sommar'}, {code: 'F', name: 'Höst'}, {code: 'W', name: 'Vinter'}
@@ -20,7 +20,8 @@ window.Model = (function () {
       gift: false, berrySeeds: null,
       farming: 0, farmingBuff: 0, profession5: 'none', profession10: 'none', foraging: 0, botanist: false,
       fertilizer: 'none', fertilizerOwned: false, qualityMode: 'normal', quality: 0,
-      sell: 'direct', reinvest: true, once: false, cask: 'gold', processing: {}
+      sell: 'direct', reinvest: true, once: false,
+      processing: Processing.create({machines: {preservesJar: 5, keg: 5, dehydrator: 5, cask: 5}})
     };
   }
 
@@ -45,7 +46,6 @@ window.Model = (function () {
     const o = over || {};
     const day = o.sow == null ? s.sow : o.sow;
     const need = o.need == null ? s.need : o.need;
-    const proc = o.raw ? null : s.processing[crop.name];
     const giftParsnip = crop.name === 'Parsnip' && s.gift;
     return {
       group: s.season, day, year: s.year, period: s.once ? 'first' : 'season', horizonDays: need - day + 1,
@@ -58,20 +58,18 @@ window.Model = (function () {
       profession5: s.profession5, profession10: s.profession10, professionForage10: s.botanist ? 'botanist' : 'none',
       fertilizer: s.fertilizer, fertilizerOwned: s.fertilizerOwned,
       qualityMode: s.qualityMode, quality: s.qualityMode === 'manual' ? s.quality : 0,
-      sellMethod: s.sell, artisanSale: s.sell, reinvest: s.reinvest,
-      processPercent: proc ? proc.percent : 0, artisanMachine: proc ? proc.machine : 'keg',
-      artisanMachines: proc ? proc.machines : 1, artisanCask: s.cask
+      sellMethod: s.sell, artisanSale: s.sell, reinvest: s.reinvest
     };
   }
 
   function plan(crop, s, over) {
-    return Ledger.planScenario(crop, optionsFor(crop, s, over));
+    const o = over || {};
+    if (o.raw) return Ledger.planScenario(crop, optionsFor(crop, s, over));
+    return Processing.plan(crop, optionsFor(crop, s, over), o.processing || s.processing);
   }
 
   function growsHere(crop, s) {
     if (!crop.growth || crop.name === 'Mixed Seeds') return false;
-    // Cactus Fruit kräver skyddad odling men tillåts på gården av motorn.
-    if (crop.name === 'Cactus Fruit' && s.location === 'farm') return false;
     return Economy.canGrowHere(crop, s.season, s.location);
   }
 
@@ -93,14 +91,14 @@ window.Model = (function () {
     });
   }
 
-  function entry(crop, s) {
-    const p = plan(crop, s);
+  function entry(crop, made, s) {
+    const p = made.plan;
     const kind = !p.harvests ? 'late' : p.cash == null ? 'unknown' : 'ranked';
     // Motorns ROI och arbetsdagar gäller tills allt är sålt. Tabellen jämför fram till slutdatumet,
     // så båda tas ur samma händelser men bara till och med den dagen.
     const within = p.events.filter((e) => e.day <= s.need);
     return {
-      name: crop.name, crop, plan: p, kind, cash: p.cash, back: p.paybackDay,
+      name: crop.name, crop, plan: p, made, kind, cash: p.cash, back: p.paybackDay,
       work: Ledger.workFromEvents(within).workDays,
       roi: Ledger.summarize(within, p.startingCapital).roi, pays: payments(p), bars: growth(p)
     };
@@ -121,7 +119,8 @@ window.Model = (function () {
   }
 
   function evaluate(s) {
-    const all = candidates(s).map((crop) => entry(crop, s));
+    const all = Processing.compare(candidates(s), (crop) => optionsFor(crop, s), s.processing)
+      .map((made) => entry(Economy.cropByName(made.name), made, s));
     return {
       ranked: sortEntries(all.filter((e) => e.kind === 'ranked'), 'cash'),
       unknown: all.filter((e) => e.kind === 'unknown').sort((a, b) => b.plan.revenue - a.plan.revenue),
@@ -131,13 +130,14 @@ window.Model = (function () {
 
   // Vem som vinner för varje möjligt slutdatum, hopslaget till sträckor.
   function winners(s) {
-    const pool = candidates(s);
+    const from = s.sow + 1;
+    const pool = candidates(s).map((crop) => ({name: crop.name, series: Ledger.cashByEndDay(plan(crop, s, {need: s.span}), from, s.span)}));
     const runs = [];
-    for (let need = s.sow + 1; need <= s.span; need++) {
+    for (let need = from; need <= s.span; need++) {
       let best = null;
       for (const crop of pool) {
-        const p = plan(crop, s, {need});
-        if (p.harvests && p.cash != null && p.cash > 0 && (!best || p.cash > best.cash)) best = {name: crop.name, cash: p.cash};
+        const cash = crop.series[need - from].cash;
+        if (cash != null && cash > 0 && (!best || cash > best.cash)) best = {name: crop.name, cash};
       }
       const name = best ? best.name : null;
       const last = runs[runs.length - 1];
@@ -148,9 +148,16 @@ window.Model = (function () {
   }
 
   function balances(p, from, to) {
+    // Samma saldo som Ledger.balanceOnDay, men i ett svep eftersom maskinköer kan bli långa.
     const out = [];
+    let cash = p.startingCapital == null ? 0 : p.startingCapital, i = 0;
     for (let day = from; day <= to; day++) {
-      out.push({day, cash: Ledger.balanceOnDay(p.events, p.startingCapital == null ? 0 : p.startingCapital, day)});
+      for (; i < p.events.length && p.events[i].day <= day; i++) {
+        const e = p.events[i];
+        if (e.eventType === 'fertilize' && e.amount == null) cash = null;
+        if (cash != null) cash += Ledger.cashDelta(e);
+      }
+      out.push({day, cash});
     }
     return out;
   }
@@ -195,15 +202,36 @@ window.Model = (function () {
   }
 
   function machineChoices(crop, s) {
-    return Artisan.machinesFor(crop.name).map((id) => {
-      const recipe = Artisan.recipeFor(crop.name, id, {profession10: s.profession10, farming: s.farming, caskQuality: s.cask});
-      return {id, label: MACHINES[id], product: recipe.product, price: recipe.sellPrice, days: recipe.processDays, input: recipe.inputCount};
-    });
+    return Processing.alternatives(crop, optionsFor(crop, s), s.processing).map((c) => ({...c, label: MACHINES[c.id]}));
   }
 
-  function processingEffect(crop, s) {
+  // Skillnaden mot rått för varje maskin, med samma maskinpark och samma andel.
+  function machineEffects(crop, s) {
+    const raw = plan(crop, s, {raw: true}).cash;
+    const out = {};
+    for (const c of machineChoices(crop, s)) {
+      out[c.id] = c.missing.length ? null : plan(crop, s, {processing: Processing.preview(s.processing, crop.name, c.id)}).cash - raw;
+    }
+    return out;
+  }
+
+  function moreMachines(e, s) {
+    return Processing.moreMachines(e.crop, optionsFor(e.crop, s), s.processing, e.made, 5);
+  }
+
+  function processingActive(s) {
+    return s.processing.method !== 'raw' || Object.keys(s.processing.rows).length > 0;
+  }
+
+  // Hur många av raderna som förädlas och hur många som säljs råa trots valet.
+  function processingSummary(entries) {
+    const count = (status) => entries.filter((e) => e.made.status === status).length;
+    return {processed: count('processed'), noRecipe: count('noRecipe'), noCapacity: count('noCapacity'), other: count('tooFew') + count('noShare')};
+  }
+
+  function processingEffect(crop, s, made) {
     const raw = plan(crop, s, {raw: true});
-    const made = plan(crop, s);
+    made = made || plan(crop, s);
     const end = Math.max(s.need, raw.completionDay || 0, made.completionDay || 0);
     const a = balances(raw, s.sow, end), b = balances(made, s.sow, end);
     let ahead = null;
@@ -222,8 +250,10 @@ window.Model = (function () {
 
   function dayLabel(day, s) {
     if (day <= 28 || s.location !== 'farm') return 'dag ' + day;
-    const season = SEASONS[(ORDER.indexOf(s.season) + Math.floor((day - 1) / 28)) % 4];
-    return season.name.toLowerCase() + ' ' + ((day - 1) % 28 + 1);
+    const index = ORDER.indexOf(s.season) + Math.floor((day - 1) / 28);
+    const season = SEASONS[index % 4], years = Math.floor(index / 4);
+    // Långa maskinköer sträcker sig över årsskiften.
+    return season.name.toLowerCase() + ' ' + ((day - 1) % 28 + 1) + (years ? ' år ' + (s.year + years) : '');
   }
 
   // Samma formler som web/food.js: uteblivet säljpris, lägsta butikspris eller fröpris delat med energi.
@@ -264,7 +294,7 @@ window.Model = (function () {
   }
 
   return {
-    SEASONS, SHOPS, MACHINES, Economy, Ledger, initialState, plan, evaluate, winners, sortEntries, balances, inSoil,
+    SEASONS, SHOPS, MACHINES, Economy, Ledger, Processing, initialState, machineEffects, moreMachines, processingActive, processingSummary, plan, evaluate, winners, sortEntries, balances, inSoil,
     waiting, leverage, machineChoices, processingEffect, afterNeed, dayLabel, fertilizerState, foodRows,
     crop: (name) => Economy.cropByName(name)
   };

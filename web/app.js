@@ -168,8 +168,12 @@ function shopLabel(r) {
   if (r.costKind === 'unknown' || !r.shop) return 'Okänt pris';
   return sourceDefs[r.shop] ? sourceDefs[r.shop].short : r.shop;
 }
+const machineNames = {preservesJar: 'Preserves Jar', keg: 'Keg', dehydrator: 'Dehydrator', cask: 'Cask'};
+function missingRecipe(r) {
+  return r.harvests && processPref(r.name, harvestUnits(r)).count > 0 && !Artisan.machinesFor(r.name).includes(state.artisanMachine);
+}
 function valueCell(r, k) {
-  if (k === 'name') return '<div class="crop-name"><span class="crop-icon">' + r.icon + '</span>' + r.name + (r.harvests ? (r.cashShortfall ? '<small class="skip-reason">' + r.cashShortfall + '</small>' : '') : '<small class="skip-reason">' + (r.skipReason || '') + '</small>') + '</div>';
+  if (k === 'name') return '<div class="crop-name"><span class="crop-icon">' + r.icon + '</span>' + r.name + (missingRecipe(r) ? '<small class="skip-reason">Säljs rå: inget recept i ' + (machineNames[state.artisanMachine] || state.artisanMachine) + '.</small>' : '') + (r.harvests ? (r.cashShortfall ? '<small class="skip-reason">' + r.cashShortfall + '</small>' : '') : '<small class="skip-reason">' + (r.skipReason || '') + '</small>') + '</div>';
   if (k === 'seasons') return '<span class="season-icons" title="' + [...r.seasons].map(s => seasonNames[s]).join(', ') + '" aria-label="' + [...r.seasons].map(s => seasonNames[s]).join(', ') + '">' + [...r.seasons].map(s => seasonIcons[s]).join('') + '</span>';
   if (k === 'sources') return sourceBadges(r);
   if (k === 'units') return fmt.format(r.units);
@@ -249,7 +253,8 @@ function artisanHtml(r) {
   if (!r.harvests || !units) return '<div class="artisan-panel"><h3>Förädling</h3><p class="artisan-note">Ingen fysisk skörd att jämföra.</p></div>';
   const machines = Artisan.machinesFor(r.name);
   if (!machines.length) return '<div class="artisan-panel"><h3>Förädling</h3><p class="artisan-note">Ingen verifierad Preserves Jar-, Keg-, Dehydrator- eller Cask-produkt för den här grödan. Jämförelsen stannar vid rå försäljning.</p></div>';
-  const machine = machines.includes(state.artisanMachine) ? state.artisanMachine : machines[0];
+  if (!machines.includes(state.artisanMachine)) return '<div class="artisan-panel"><h3>Förädling</h3><p class="artisan-note">Inget recept för ' + r.name + ' i ' + (machineNames[state.artisanMachine] || state.artisanMachine) + '. Hela skörden säljs rå. Välj en annan maskin ovanför tabellen: ' + machines.map(m => machineNames[m]).join(', ') + '.</p></div>';
+  const machine = state.artisanMachine;
   const pref = processPref(r.name, units);
   const days = r.calendarDays && r.calendarDays.length ? r.calendarDays : [state.day];
   const quality = harvestQuality(r);
@@ -272,7 +277,7 @@ function artisanHtml(r) {
   const buyState = cash => cash == null ? 'okänd kassa' : cash >= seedCost ? 'kan köpa' : 'saknar mottagen kassa';
   const rawCash = rawPlan.startingCapital == null ? Infinity : Ledger.balanceOnDay(rawPlan.events, rawPlan.startingCapital, nextPlantDay);
   const processedCash = r.startingCapital == null ? Infinity : Ledger.balanceOnDay(r.events || [], r.startingCapital, nextPlantDay);
-  const calendarEvents = (r.events || []).filter(e => ['processStart', 'processFinish', 'pickup', 'payment', 'sell', 'ship'].includes(e.eventType));
+  const calendarEvents = (r.events || []).filter(e => ['processStart', 'caskStart', 'processFinish', 'pickup', 'payment', 'sell', 'ship'].includes(e.eventType));
   const calendar = calendarEvents.slice(0, 24).map(e => '<li>Dag ' + e.day + ': ' + e.eventType + (e.product ? ' · ' + e.product : ' · rå') + ' · ' + fmt.format(e.quantity) + (e.amount ? ' · ' + gold(e.amount) : '') + '</li>').join('');
   const reinvestOn = state.reinvest !== false && state.artisanReinvest === 'on';
   return '<div class="artisan-panel"><h3>Förädling mot rå försäljning</h3>'
@@ -282,7 +287,7 @@ function artisanHtml(r) {
     + (mixedQuality ? '<p class="artisan-note">Blandad eller automatisk kvalitet är inte fysiska bråkdelar. Förädlingen räknar garanterade enheter som normal kvalitet.</p>' : '')
     + (quality === 'gold' ? '<p class="artisan-note">Guldkvalitet höjer råpriset. Maskinprodukten använder baspris, inte insatsens stjärna.</p>' : '')
     + '<dl>'
-    + [['Maskin', machine + ' × ' + state.artisanMachines], ['Produkt', result.product || '—'], ['Rå intäkt, samma skördar', gold(sum('rawOnlyRevenue'))], ['Scenariointäkt', gold(r.revenue)], ['Merintäkt', gold((r.revenue || 0) - (rawPlan.revenue || 0))], ['Extra nettovinst', gold(extraNet)], ['Fördröjd likviditet', (lastPaymentDay - result.rawPaymentDay) + ' dagar'], ['Vinst per maskindag', machineDays && extraNet != null ? gold(extraNet / machineDays) : '—'], ['Första betalning, rå', 'dag ' + result.rawPaymentDay], ['Sista betalning, scenario', 'dag ' + lastPaymentDay], ['Ledgerintäkt', gold(r.revenue)], ['Slutsaldo', gold(r.endingBalance)]].map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('')
+    + [['Maskin', (machine === 'cask' ? 'Keg × ' + state.artisanMachines + ' → ' : '') + machineNames[machine] + ' × ' + state.artisanMachines], ['Produkt', result.product || '—'], ['Rå intäkt, samma skördar', gold(sum('rawOnlyRevenue'))], ['Scenariointäkt', gold(r.revenue)], ['Merintäkt', gold((r.revenue || 0) - (rawPlan.revenue || 0))], ['Extra nettovinst', gold(extraNet)], ['Fördröjd likviditet', (lastPaymentDay - result.rawPaymentDay) + ' dagar'], ['Vinst per maskindag', machineDays && extraNet != null ? gold(extraNet / machineDays) : '—'], ['Första betalning, rå', 'dag ' + result.rawPaymentDay], ['Sista betalning, scenario', 'dag ' + lastPaymentDay], ['Ledgerintäkt', gold(r.revenue)], ['Slutsaldo', gold(r.endingBalance)]].map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('')
     + '</dl>'
     + (r.unfinishedProcessed ? '<p class="artisan-note">Ofärdigt förädlingslager vid periodens slut: ' + fmt.format(r.unfinishedProcessed) + ' enheter. Maskinkön delas mellan skördar och fortsätter efter säsongsgränsen.</p>' : '')
     + '<p class="artisan-note">Gödsel påverkar skörden före maskinen, inte recept eller processtid. Jämförelsen mot rå försäljning använder samma skörd. Maskinantalet gäller hela scenariot, inte varje skörd för sig.</p>'
