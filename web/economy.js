@@ -796,7 +796,7 @@
     const plantingViable = planned.length > 0 && canGrowHere(crop, group, location) && crop.growth && crop.name !== 'Mixed Seeds' && !missedEgg && acquire.ok;
     const useBudget = opts.capital != null || opts.maxTiles != null || opts.desired != null;
     const suggested = plantingViable && useBudget
-      ? allocatePlants({capital: opts.capital, unitCost: unitCost == null ? null : unitCost, maxTiles: opts.maxTiles, desired})
+      ? allocatePlants({capital: opts.capital, unitCost: unitCost == null ? seedUnit : unitCost, maxTiles: opts.maxTiles, desired})
       : {plants: desired, cost: unitCost == null ? null : desired * unitCost, moneyLeft: opts.capital, constraint: 'desired'};
     const budgetPlants = plantingViable ? suggested.plants : 0;
     const perHarvest = yieldPerHarvest(crop, outcome);
@@ -899,8 +899,9 @@
       skipReason = 'Otillräckligt kapital för minsta planteringsköp.';
     } else if (harvests === 0) skipReason = 'Inga plantor ryms inom kapital, rutor eller önskat antal.';
     const capitalSnapshot = opts.capital;
-    const initialCost = plantingViable && harvests ? firstCycleCost : 0;
-    const moneyLeft = capitalSnapshot == null
+    const unknownFertCost = harvests > 0 && fertUnit == null;
+    const initialCost = unknownFertCost ? null : (plantingViable && harvests ? firstCycleCost : 0);
+    const moneyLeft = capitalSnapshot == null || initialCost == null
       ? null
       : (plantingViable && harvests ? capitalSnapshot - initialCost : capitalSnapshot);
     let constraint = plantingViable ? suggested.constraint : null;
@@ -922,7 +923,7 @@
       constraint, moneyLeft, initialCost,
       suggestedPlants: plantingViable ? suggested.plants : 0, ownedSeeds, capitalSnapshot,
       skipReason, qualityMode: mode, qualityEstimated: mode === 'auto',
-      fertilizer: fertUsable ? fert.id : 'none', fertilizerCost: fertCost
+      fertilizer: fertUsable ? fert.id : 'none', fertilizerCost: unknownFertCost ? null : fertCost
     };
   }
 

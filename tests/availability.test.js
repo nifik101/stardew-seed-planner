@@ -175,3 +175,140 @@ describe('year 2 shop seeds', () => {
     assert.equal(ledger.seed, 80);
   });
 });
+
+describe('Speed-Gro unlock boundary', () => {
+  const FUNDED = {...C2_PARSNIP, desired: 10, plants: 10, capital: 10000, fertilizer: 'speed'};
+
+  it('Speed-Gro is not sold on spring day 14 of year 1', () => {
+    const offer = Economy.fertilizerOffer({fertilizer: 'speed', year: 1, group: 'S', day: 14});
+    assert.equal(offer.available, false);
+    const r = plan('Parsnip', {...FUNDED, day: 14, period: 'first'});
+    assert.equal(r.growthDays, 4);
+    assert.deepEqual(r.calendarDays, [18]);
+    assert.equal(fertilizeEvents(r).length, 0);
+    assert.equal(r.cost, 200);
+  });
+
+  it('a plan from spring day 1 buys Speed-Gro from the first planting after day 15', () => {
+    const r = plan('Parsnip', FUNDED);
+    assert.deepEqual(r.plantDays, [1, 5, 9, 13, 17, 20, 23]);
+    assert.deepEqual(r.calendarDays, [5, 9, 13, 17, 20, 23, 26]);
+    assert.deepEqual(fertilizeEvents(r).map((e) => [e.day, e.amount]), [[17, 1000], [20, 1000], [23, 1000]]);
+    assert.equal(r.fertilizerCost, 3000);
+    assert.equal(r.cost, 7 * 200 + 3000);
+  });
+
+  it('the note for a plan that buys Speed-Gro later says when it is bought', () => {
+    const r = plan('Parsnip', FUNDED);
+    assert.equal(r.fertilizer, 'speed');
+    assert.doesNotMatch(r.offerNote, /säljs inte/);
+    assert.match(r.offerNote, /dag 17/);
+    assert.match(r.offerNote, /100 g/);
+    const summary = Ledger.fertilizerNote({fertilizer: 'speed', year: 1, group: 'S', day: 1}, [r]);
+    assert.doesNotMatch(summary, /säljs inte/);
+    assert.match(summary, /dag 15/);
+    assert.match(summary, /100 g/);
+  });
+
+  it('the note still says Speed-Gro is not sold when no plan buys it', () => {
+    const r = plan('Parsnip', {...FUNDED, period: 'first'});
+    assert.equal(r.fertilizer, 'none');
+    assert.match(r.offerNote, /säljs inte/);
+    assert.match(Ledger.fertilizerNote({fertilizer: 'speed', year: 1, group: 'S', day: 1}, [r]), /säljs inte/);
+  });
+});
+
+describe('unknown fertilizer cost', () => {
+  for (const fertilizer of ['hyper', 'deluxe']) {
+    const unknown = {...C2_PARSNIP, fertilizer};
+    const owned = {...unknown, fertilizerOwned: true};
+
+    it(fertilizer + ': known seed costs are paid from the cash that exists', () => {
+      const r = plan('Parsnip', unknown);
+      const buys = purchaseEvents(r);
+      assert.deepEqual(buys.slice(0, 2).map((e) => e.amount), [500, 860]);
+      let cash = 500;
+      for (const e of r.events) {
+        if (e.eventType === 'payment') cash += e.amount;
+        if (e.eventType === 'purchase') cash -= e.amount;
+        assert.ok(cash >= 0, 'negativ kassa dag ' + e.day);
+      }
+      const reference = plan('Parsnip', owned);
+      assert.equal(r.units, reference.units);
+      assert.equal(r.revenue, reference.revenue);
+    });
+
+    it(fertilizer + ': without reinvestment only the starting capital buys seeds', () => {
+      const r = plan('Parsnip', {...unknown, reinvest: false});
+      assert.deepEqual(purchaseEvents(r).map((e) => e.amount), [500]);
+      assert.equal(r.harvests, 1);
+    });
+
+    it(fertilizer + ': first purchase, money left, payback and balance curve are unknown', () => {
+      const r = plan('Parsnip', unknown);
+      assert.equal(r.fertilizerCost, null);
+      assert.equal(r.initialCost, null);
+      assert.equal(r.moneyLeft, null);
+      assert.equal(r.paybackDay, null);
+      assert.ok(r.series.length > 0);
+      assert.ok(r.series.every((p) => p.balance === null));
+      assert.ok(r.views.graph.every((p) => p.balance === null));
+      assert.equal(r.views.card.cost, null);
+      assert.equal(r.views.calendar.cost, null);
+      assert.equal(Ledger.balanceOnDay(r.events, 500, 28), null);
+      const free = plan('Parsnip', {...unknown, capital: null});
+      assert.equal(free.initialCost, null);
+      assert.ok(free.views.graph.every((p) => p.balance === null));
+    });
+
+    it(fertilizer + ': extra net profit from processing is unknown', () => {
+      const processed = plan('Parsnip', {...unknown, processPercent: 50, artisanMachines: 20});
+      assert.ok(processed.assignedProcessed > 0);
+      assert.equal(Ledger.extraProfit(processed, plan('Parsnip', unknown)), null);
+    });
+
+    it(fertilizer + ': Economy.calculate keeps the cost unknown and respects capital', () => {
+      const r = calc('Parsnip', unknown);
+      assert.equal(r.plants, 25);
+      assert.equal(r.cost, null);
+      assert.equal(r.cash, null);
+      assert.equal(r.fertilizerCost, null);
+      assert.equal(r.initialCost, null);
+      assert.equal(r.moneyLeft, null);
+    });
+  }
+
+  it('Hyper Speed-Gro with unknown cost harvests the same 728 Parsnip as owned stock', () => {
+    const r = plan('Parsnip', {...C2_PARSNIP, fertilizer: 'hyper'});
+    assert.equal(r.units, 728);
+    assert.equal(r.revenue, 25480);
+  });
+
+  it('extra net profit is still a number when both profits are known', () => {
+    const base = {group: 'S', day: 1, period: 'first', desired: 10, plants: 10, capital: 5000, qualityMode: 'normal'};
+    const raw = plan('Potato', base);
+    const processed = plan('Potato', {...base, processPercent: 100, artisanMachines: 10});
+    assert.equal(Ledger.extraProfit(processed, raw), 1300);
+  });
+});
+
+describe('year 2 seed sources', () => {
+  const base = {group: 'S', day: 1, period: 'season', desired: 10, plants: 10, capital: 5000, year: 1, qualityMode: 'normal'};
+
+  for (const source of ['pierre', 'night']) {
+    it('choosing ' + source + ' explicitly in year 1 buys no Garlic', () => {
+      const r = plan('Garlic', {...base, source});
+      assert.equal(r.harvests, 0);
+      assert.equal(purchaseEvents(r).length, 0);
+      assert.match(r.skipReason, /år 2/);
+      assert.equal(calc('Garlic', {...base, source}).harvests, 0);
+    });
+  }
+
+  it('Traveling Cart stays available for Garlic in year 1 with unknown cost', () => {
+    const r = plan('Garlic', {...base, source: 'cart'});
+    assert.ok(r.harvests > 0);
+    assert.equal(r.costKind, 'unknown');
+    assert.equal(r.cost, null);
+  });
+});

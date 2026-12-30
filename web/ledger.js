@@ -25,6 +25,10 @@
     return 0;
   }
 
+  function isUnknownFertilizer(event) {
+    return event.eventType === 'fertilize' && event.amount == null;
+  }
+
   function makeEvent(partial) {
     return {
       id: partial.id,
@@ -51,8 +55,10 @@
     let completionDay = null;
     let periodExpenses = 0;
     let unknown = false;
+    let unknownFertilizer = false;
     for (const event of events) {
       if (event.amount == null) unknown = true;
+      if (isUnknownFertilizer(event)) unknownFertilizer = true;
       if (CASH_IN.has(event.eventType) && event.amount != null) {
         inflows += event.amount;
         completionDay = Math.max(completionDay || 0, event.day);
@@ -68,7 +74,7 @@
     const endingBalance = start == null || unknown ? null : start + inflows - outflows;
     const periodEndBalance = start == null || unknown ? null : start + paidWithinPeriod - periodExpenses;
     return {
-      inflows, outflows, paidWithinPeriod, paidLater, endingBalance, periodEndBalance,
+      inflows, outflows, unknownFertilizer, paidWithinPeriod, paidLater, endingBalance, periodEndBalance,
       periodCash: unknown ? null : paidWithinPeriod - periodExpenses,
       completionDay,
       net: unknown ? null : inflows - outflows,
@@ -92,6 +98,7 @@
       const delta = cashDelta(event);
       if (delta > 0) dayIn += delta;
       if (delta < 0) dayOut += -delta;
+      if (isUnknownFertilizer(event)) cash = null;
       if (cash != null) cash += delta;
     }
     if (lastDay != null) series.push({day: lastDay, balance: cash, inflow: dayIn, outflow: dayOut});
@@ -102,6 +109,7 @@
     let cash = startingCapital == null ? null : startingCapital;
     for (const event of events) {
       if (event.day > day) break;
+      if (isUnknownFertilizer(event)) return null;
       if (cash != null) cash += cashDelta(event);
     }
     return cash;
@@ -132,7 +140,7 @@
     }
     return {
       revenue: totals.inflows,
-      cost: totals.outflows,
+      cost: totals.unknownFertilizer ? null : totals.outflows,
       cash: totals.periodCash, projectedProfit: totals.net,
       endingBalance: totals.endingBalance,
       paidWithinPeriod: totals.paidWithinPeriod,
@@ -148,7 +156,7 @@
     const applied = applyEvents(events, startingCapital);
     const calendar = calendarFromEvents(events, startingCapital, periodEnd);
     const card = {
-      cost: totals.outflows,
+      cost: totals.unknownFertilizer ? null : totals.outflows,
       revenue: totals.inflows,
       cash: totals.periodCash, projectedProfit: totals.net,
       roi: totals.roi,
@@ -162,6 +170,29 @@
       graph: applied.series,
       calendar
     };
+  }
+
+  function extraProfit(processed, raw) {
+    if (processed.projectedProfit == null || raw.projectedProfit == null) return null;
+    return processed.projectedProfit - raw.projectedProfit;
+  }
+
+  // Only fertilizer sold from spring day 15 of year 1 can become buyable later in a plan.
+  function laterPurchaseNote(fert, purchase) {
+    const label = Economy.fertilizerDefs[fert.id].label;
+    const unit = purchase.amount / purchase.quantity;
+    return label + ' säljs från vår dag 15 år 1. Planen köper gödseln från dag ' + purchase.day
+      + ' för ' + unit + ' g/st. Tidigare sådd sker utan gödsel, och växttiden gäller första sådden.';
+  }
+
+  function fertilizerNote(opts, plans) {
+    const fert = Economy.fertilizerOffer(opts);
+    if (fert.available) return fert.note;
+    const bought = (plans || []).some((plan) => (plan.events || [])
+      .some((e) => e.eventType === 'fertilize' && e.product === fert.id && e.amount > 0));
+    if (!bought) return fert.note;
+    const def = Economy.fertilizerDefs[fert.id];
+    return def.label + ' ' + def.pierre + ' g. Säljs från vår dag 15 år 1 och köps vid sådd från det datumet. Tidigare sådd sker utan gödsel.';
   }
 
   function fertLevelOf(fert) {
@@ -399,7 +430,9 @@
       const seedCost = unknownCost ? null : paidNow * (paidPrice || 0);
       const fertCost = !fertUsable ? 0 : (fertUnit != null ? fertUnit * plantedNow : (fert.kind === 'unknown' ? null : 0));
       const totalCost = seedCost == null || fertCost == null ? null : seedCost + fertCost;
-      if (!unlimited && totalCost != null && totalCost > spendable() + 1e-9) {
+      // An unknown fertilizer price must not hide the known seed cost from the budget.
+      const knownCost = fertCost == null ? seedCost : totalCost;
+      if (!unlimited && knownCost != null && knownCost > spendable() + 1e-9) {
         cashShortfall = 'Planen saknar pengar till nästa köp. Framtida intäkter används inte i förväg.';
         return false;
       }
@@ -444,9 +477,9 @@
         quantity: plantedNow, quality: null, amount: 0, batch: batchId,
         source: 'inventory', destination: 'tiles', dependencies: deps
       });
-      if (!unlimited && totalCost != null) {
-        cash -= totalCost;
-        reserved = Math.max(0, reserved - totalCost);
+      if (!unlimited && knownCost != null) {
+        cash -= knownCost;
+        reserved = Math.max(0, reserved - knownCost);
       }
       occupied = true;
       plantsInGround = plantedNow;
@@ -455,7 +488,7 @@
       plantDayList.push(day);
       if (plantDayList.length === 1) {
         plantsPlanted = plantedNow;
-        firstCycleCost = totalCost == null ? 0 : totalCost;
+        firstCycleCost = fertCost == null ? null : (totalCost == null ? 0 : totalCost);
       }
       growthDays = growthDaysOn(day);
       const offsets = Economy.harvestOffsets(crop, group, day, period, {...opts, location, day, startDay, growthDays, group});
@@ -560,13 +593,15 @@
     const units = events.filter((e) => e.eventType === 'harvest').reduce((sum, e) => sum + e.quantity, 0);
     const seedPurchases = events.filter((e) => e.eventType === 'purchase' && e.product && /Seeds$/.test(e.product)).length
       + events.filter((e) => e.eventType === 'inventory').length;
+    const unknownFertCost = events.some(isUnknownFertilizer);
+    const laterFert = events.find((e) => e.eventType === 'fertilize' && e.amount > 0) || null;
     let paybackDay = null;
     let spent = 0;
     let received = 0;
     for (const event of events) {
       if (CASH_OUT.has(event.eventType) && event.amount != null) spent += event.amount;
       if (CASH_IN.has(event.eventType) && event.amount != null) received += event.amount;
-      if (paybackDay == null && spent > 0 && received >= spent) paybackDay = event.day;
+      if (!unknownFertCost && paybackDay == null && spent > 0 && received >= spent) paybackDay = event.day;
     }
 
     if (!harvests && !skipReason) {
@@ -579,7 +614,7 @@
     growthDays = growthDaysOn(plantDayList[0] || firstPlantDay);
     const seedUnit = offer.costKind === 'purchase' ? offer.seed : offer.costKind === 'free' ? 0 : null;
     const fertUnit = !fertUsable ? 0 : (fert.kind === 'unknown' ? null : (fert.cost || 0));
-    const unitCost = seedUnit == null || fertUnit == null ? null : seedUnit + fertUnit;
+    const unitCost = seedUnit == null ? null : seedUnit + (fertUnit || 0);
     const suggested = Economy.allocatePlants({capital: opts.capital, unitCost, maxTiles: opts.maxTiles, desired});
     let constraint = harvests ? suggested.constraint : null;
     if (harvests && plantsPlanted < desired) {
@@ -587,7 +622,7 @@
       else if (!unlimited && plantsPlanted < desired) constraint = plantsPlanted === suggested.plants ? suggested.constraint : 'capital';
       else if (Economy.ownedSeedCount(crop, opts) > 0 && plantsPlanted <= Economy.ownedSeedCount(crop, opts) && offer.costKind !== 'purchase') constraint = 'inventory';
     }
-    const moneyLeft = startingCapital == null ? null : startingCapital - firstCycleCost;
+    const moneyLeft = startingCapital == null || firstCycleCost == null ? null : startingCapital - firstCycleCost;
     const unknownCost = events.some((e) => e.amount == null);
     const finishedProcessed = events
       .filter((e) => e.eventType === 'processFinish' && e.day <= periodEnd)
@@ -616,15 +651,15 @@
       costKind: harvests && events.some((e) => e.eventType === 'purchase')
         ? (events.some((e) => e.eventType === 'purchase' && e.amount == null) ? 'unknown' : 'purchase')
         : (harvests && events.some((e) => e.eventType === 'inventory') ? 'free' : offer.costKind),
-      offerNote: [offer.offerNote, fert.note].filter(Boolean).join(' '),
+      offerNote: [offer.offerNote, !fertUsable && laterFert ? laterPurchaseNote(fert, laterFert) : fert.note].filter(Boolean).join(' '),
       limitations: offer.limitations, action: crop.name,
       yieldUsed: crop.yieldCount, growthDays: growthDays || crop.growth, location,
       constraint, moneyLeft, initialCost: firstCycleCost,
       suggestedPlants: suggested.plants, ownedSeeds: Economy.ownedSeedCount(crop, opts),
       capitalSnapshot: startingCapital, skipReason, qualityMode,
       qualityEstimated: qualityMode === 'auto',
-      fertilizer: fertUsable ? fert.id : 'none',
-      fertilizerCost: events.some((e) => e.eventType === 'fertilize' && e.amount == null)
+      fertilizer: fertUsable || laterFert ? fert.id : 'none',
+      fertilizerCost: unknownFertCost
         ? null
         : events.filter((e) => e.eventType === 'fertilize').reduce((s, e) => s + (e.amount || 0), 0),
       events, scenarioId, startingCapital, periodEnd, sellMethod, reinvest,
@@ -640,6 +675,6 @@
 
   return {
     makeEvent, summarize, applyEvents, balanceOnDay, viewsFromEvents,
-    calendarFromEvents, workFromEvents, planScenario, cashDelta
+    calendarFromEvents, workFromEvents, planScenario, cashDelta, extraProfit, fertilizerNote
   };
 });
