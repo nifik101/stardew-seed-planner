@@ -1,6 +1,21 @@
 # Projektplan
 
-**Aktuellt** · Fas 1–4 är genomförda. C2 (Såfönstret, PR #7) är vald funktionsbas och arbetsordningen i [ärende 9](https://github.com/nifik101/stardew-seed-planner/issues/9) gäller. Maskintid och kalkylfel i #9 är rättade. Gemensamt förädlingsval i [#10](https://github.com/nifik101/stardew-seed-planner/issues/10) är genomfört. Nästa steg är [#11](https://github.com/nifik101/stardew-seed-planner/issues/11), följt av Jonas praktiska test. Kontrollfall: 15 Potato, 5 000 g, vår dag 1, 100 % förädling, en Preserves Jar och direktbetalning ger −1 320 g under våren och 9 600 g i slutvinst.
+**Aktuellt** · Fas 1–4 är genomförda. C2 (Såfönstret, PR #7) är vald funktionsbas och arbetsordningen i [ärende 9](https://github.com/nifik101/stardew-seed-planner/issues/9) gäller. Maskintid och kalkylfel i #9 är rättade. Gemensamt förädlingsval i [#10](https://github.com/nifik101/stardew-seed-planner/issues/10) och bästa förädlingsval per gröda i [#11](https://github.com/nifik101/stardew-seed-planner/issues/11) är genomförda. Nästa steg är Jonas praktiska test inför en spelsäsong. Ingen ny funktionsfas påbörjas före det. Kontrollfall: 15 Potato, 5 000 g, vår dag 1, 100 % förädling, en Preserves Jar och direktbetalning ger −1 320 g under våren och 9 600 g i slutvinst.
+
+## Bäst per gröda · ärende 11
+
+Byggt på `main` 7ef83f7. Sökningen ligger i `web/processing.js`, utan DOM, och varje alternativ räknas med `Ledger.planScenario`.
+
+- Läget ”Bäst per gröda” har tre mål: mest pengar på slutdagen (netto inom perioden, standard), högst slutlig vinst och högst ROI. Tabell, band och köplapp följer målet. Varje rad visar metod, antal per skörd, andel, skillnad mot rått, pengar som kommer senare och sista betalningsdag.
+- Per gröda jämförs rått med en förädlingsväg i taget och ett fast antal per skörd. Upp till 20 satser per skörd prövas alla antal. Större fall märks ”bäst av testade alternativ” och listar de prövade antalen under Förädla.
+- ROI visas som odefinierad vid noll eller okänd kostnad. Grödor med okänd kostnad rangordnas inte.
+- Handräknat med 4 Potato och en Preserves Jar: rått dag 8 (120 g), 2 av 4 dag 12 (380 g), alla 4 dag 20 (640 g). Dag 11 byter fyra Keg vinnaren från Preserves Jar till Keg (520 g).
+- Köplappen visar vilken begränsning som slog till (kapital, rutor, önskat antal, frölager, tid, kö) och arbetsinsatsen som tillfällen och mängd. Maskinens automatiska färdigställande räknas inte.
+- Bandet ”Bäst val per slutdag” räknar egna planer för de slutdagar där en kortare plan inte är början av den långa. Fallet med Speed-Gro i växthuset visar nu Cranberry (36 669 g) dag 26 med Dehydrator och Starfruit (36 000 g) utan förädling.
+- C2 använder kompakta planer som slår ihop maskinhändelser per dag. Resultaten är oförändrade. Tid per ändring i Chrome, samma prov före och efter: växthus 120 rutor, 20 Keg, Hops vald, 112 dagar från 9,5–9,8 s till 0,22 s och 56 dagar från 2,4–2,5 s till 0,08 s. Gården med 500 rutor från 1,7 s till 0,07 s. Startläget från 0,15–0,20 s till 0,02 s.
+- **Status 2026-12-30** · `node --test tests/issue11.test.js`: 23 tester, 0 fel. Hela sviten `node --test`: 262 tester, 0 fel. I Chrome på desktop stämde rader, rangordning, band och köplapp med motorn för alla tre målen. Sites är oförändrad.
+- **Kvar** · Slutlig vinst och ROI saknar bortre tidsgräns, så Keg → Cask med få Cask kan vinna med betalningar många år fram. Sökningen prövar ett fast antal per skörd, inte procent eller olika antal för olika skördar, och bara den valda lagringskvaliteten. Den begränsade sökningen kan missa det bästa antalet. I ett stickprov med 38 grödor träffade den 36 gånger och låg som mest 0,3 % under. ”Kan det vänta?” och jämförelserna i ”Vad bromsar?” behåller radens val. I stora växthusplaner tar sökningen omkring en halv sekund och bandet lika mycket till. Valen sparas inte vid omladdning.
+- **Nästa steg** · Jonas säsongstest. Inget arbete på #12 före det.
 
 ## Gemensamt förädlingsval · ärende 10
 

@@ -55,7 +55,7 @@ Frågorna besvaras i den här ordningen:
 
 ## Vad som är äkta och vad som är simulerat
 
-**Äkta.** Alla belopp på Odla kommer från `web/ledger.js`, `web/economy.js` och `web/artisan.js`. Det gemensamma förädlingsvalet och maskinparken hanteras i `web/processing.js`. "Vad bromsar?" och "Kan det vänta?" är samma motor körd igen med ett ändrat värde. Äta använder samma formler som `web/food.js` på en utdragen kopia av dess data. Kopian görs med `node mockups/claude-skills/tools/extract-food.js`.
+**Äkta.** Alla belopp på Odla kommer från `web/ledger.js`, `web/economy.js` och `web/artisan.js`. Det gemensamma förädlingsvalet, maskinparken och sökningen "Bäst per gröda" hanteras i `web/processing.js`. "Vad bromsar?" visar vilken begränsning som slog till. Jämförelserna där och "Kan det vänta?" är samma motor körd igen med ett ändrat värde och samma förädlingsval. Äta använder samma formler som `web/food.js` på en utdragen kopia av dess data. Kopian görs med `node mockups/claude-skills/tools/extract-food.js`.
 
 **Förenklat eller simulerat.**
 
@@ -81,8 +81,8 @@ Frågorna besvaras i den här ordningen:
 | Nivåer och yrken | Villkor, Min bonde |
 | Säljsätt och återinvestering | Villkor, Sälja |
 | Kassagraf | Kurvan |
-| Arbetskalender | Köplappen, Dag för dag |
-| Förädling | Raden ovanför diagrammet för alla grödor, och köplappen, Förädla, för en enskild gröda |
+| Arbetskalender | Köplappen, Arbetsinsats och Dag för dag |
+| Förädling | Raden ovanför diagrammet för alla grödor, med "Bäst per gröda" och val av mål, och köplappen, Förädla, för en enskild gröda |
 | Detaljrutans siffror, källor och wikilänkar | Köplappen, Siffror |
 | Food & Energy | Vyn Äta |
 

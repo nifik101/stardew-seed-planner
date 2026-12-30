@@ -171,6 +171,22 @@ Spelversion 1.6. Inga nya spelvärden. Recept, priser och tider kommer från tab
 | Tid per sats i C2 | https://stardewvalleywiki.com/Day_Cycle | Processtid / 1 600 minuter plus lagringstid |
 | Maskinpark | Kalkylregel | Varje gröda är ett eget alternativ med hela parken. Startvärdet 5 per maskintyp är ett exempelvärde. Maskinernas pris ingår inte |
 
+## Bäst per gröda · 2026-12-30
+
+Spelversion 1.6. Inga nya spelvärden. Antagandena ligger i `web/processing.js` och `web/ledger.js`.
+
+| Regel | Källa | Antagande |
+|---|---|---|
+| Mål | [Ärende 11](https://github.com/nifik101/stardew-seed-planner/issues/11) | Netto inom perioden (standard), slutlig nettovinst eller ROI = slutlig nettovinst / totala utgifter. Slutlig vinst och ROI har ingen bortre tidsgräns |
+| Alternativ per gröda | Kalkylregel | Rått eller en förädlingsväg med ett fast antal per skörd i hela satser. Resten säljs rå. Cask prövas med vald lagringskvalitet |
+| Fullständig sökning | Kalkylregel | Alla antal prövas upp till 20 satser per skörd, om antal × total skörd i satser är högst 6 000 |
+| Begränsad sökning | Kalkylregel | Prövar hela skörden, maskinantalet, dubbla maskinantalet, vad maskinerna hinner mellan skördar och till slutdagen samt 10, 25, 50 och 75 %. Över 10 000 skördade enheter utgår 10 % och dubbla maskinantalet. Runt vinnaren prövas mittpunkter i tre steg. Visas som ”bäst av testade alternativ” |
+| Lika utfall | Kalkylregel | Tidigare sista betalning vinner, därefter rått före förädling |
+| Odefinierad ROI | Kalkylregel | Vid kostnad 0 g väljer sökningen efter slutlig vinst inom grödan, och grödan hamnar sist. Okänd kostnad ger ingen sökning och ingen rangordning |
+| Begränsning | Kalkylregel | Kapital om kassan inte räckte vid någon sådd, annars frölager, rutor eller önskat antal. Tid om ingen mer skörd hinns. Kö om en sats fick vänta |
+| Arbetsinsats | Kalkylregel | Ett tillfälle är en dag med den sortens arbete. Sådd, skörd, laddning, flytt till Cask och hämtning räknas till slutdagen. Att maskinen blir klar räknas inte |
+| Bandet per slutdag | Kalkylregel i `web/ledger.js` | Egen plan för slutdagar där en kortare plan kan vänta in Speed-Gro dag 15, och för alla slutdagar när en återväxande gröda mognar fortare än den växer om |
+
 ## Speldata
 
 Börja med [Crops](https://stardewvalleywiki.com/Crops), [Parsnip Seeds](https://stardewvalleywiki.com/Parsnip_Seeds), [Farming](https://stardewvalleywiki.com/Farming), [Fertilizer](https://stardewvalleywiki.com/Fertilizer), [Shipping](https://stardewvalleywiki.com/Shipping) och [Artisan Goods](https://stardewvalleywiki.com/Artisan_Goods). Följ länkar till respektive gröda och maskin. Ange spelversion, URL och kontrolldatum per regel eller datagrupp. Prioritera verifierat spelbeteende vid konflikt.

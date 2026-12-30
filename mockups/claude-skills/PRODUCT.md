@@ -33,6 +33,7 @@ Säsonger om 28 dagar. Beslut fattas ofta: dag 1, efter varje skörd, inför Egg
 - 48 grödor med växttid, återväxt, priser, frökällor och gödsel (`web/economy.js`).
 - En gröda per scenario. Kassa, återinvestering, leveranslåda, yrken, växthus och Ginger Island (`web/ledger.js`).
 - Förädling i Preserves Jar, Keg, Dehydrator och Cask med delad maskinkö (`web/artisan.js`).
+- Bäst per gröda väljer metod och antal efter netto på slutdagen, slutlig vinst eller ROI (`web/processing.js`).
 - Mat och energi: kostnad per energipoäng för att äta, köpa eller odla (`web/food.js`).
 - Okänd kostnad är inte gratis. Uppskattat utfall skiljs från garanterat.
 - Motorerna får inte ändras. Prototypen läser dem.
