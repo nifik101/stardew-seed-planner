@@ -252,6 +252,17 @@ window.Model = (function () {
     return out;
   }
 
+  // Besked när ingen rad kan utses till bästa val. Gratis frön kan ge vinst fast ROI saknas.
+  function noLeader(ranked, s) {
+    const free = ranked.filter((e) => e.score == null && e.profit > 0).sort((a, b) => b.profit - a.profit);
+    if (free.length) {
+      return {title: 'Ingen ROI att jämföra', short: 'Ingen ROI att jämföra',
+        text: free.map((e) => e.name).join(', ') + ' ger vinst, men fröna är gratis så ROI är odefinierad. Välj raden för att se planen, eller byt mål till slutlig vinst.'};
+    }
+    return {title: 'Köp inget i dag', short: 'Inget ger vinst',
+      text: 'Inga frön ger vinst mellan ' + dayLabel(s.sow, s) + ' och ' + dayLabel(s.need, s) + '.'};
+  }
+
   function limits(e, s) { return Processing.limits(e.plan, optionsFor(e.crop, s)); }
   function workload(e) { return Processing.workload(e.plan); }
   function firstHarvest(crop, s) {
@@ -340,7 +351,7 @@ window.Model = (function () {
 
   return {
     SEASONS, SHOPS, MACHINES, Economy, Ledger, Processing, initialState, machineEffects, moreMachines, processingActive, processingSummary, plan, evaluate, winners, sortEntries, balances, inSoil,
-    seeking, goalOf, goalSort: (s) => GOAL_SORT[goalOf(s)], measure, limits, workload, firstHarvest, waiting, leverage, machineChoices, processingEffect, afterNeed, dayLabel, fertilizerState, foodRows,
+    noLeader, seeking, goalOf, goalSort: (s) => GOAL_SORT[goalOf(s)], measure, limits, workload, firstHarvest, waiting, leverage, machineChoices, processingEffect, afterNeed, dayLabel, fertilizerState, foodRows,
     crop: (name) => Economy.cropByName(name)
   };
 })();

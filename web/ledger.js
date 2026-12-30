@@ -194,7 +194,8 @@
       if (!h) { out.push(null); continue; }
       const profit = revenue - cost;
       out.push({day, cash: within - cost, projectedProfit: profit, roi: cost > 0 ? profit / cost * 100 : null,
-        cost, completionDay: last, harvestCount: h});
+        cost, completionDay: last, harvestCount: h,
+        sizes: function () { return cuts.slice(0, this.harvestCount).map((c) => c.units); }});
     }
     return out;
   }

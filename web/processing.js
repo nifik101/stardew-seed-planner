@@ -183,12 +183,26 @@
   const GOALS = ['cash', 'profit', 'roi'];
   const EXHAUSTIVE_MAX = 20;
   const EXHAUSTIVE_WORK = 6000;
-  const LARGE_WORK = 10000;
+  const LARGE_WORK = 4000;
 
   function score(p, goal) {
     if (!p) return null;
     const v = goal === 'profit' ? p.projectedProfit : goal === 'roi' ? p.roi : p.cash;
     return v == null || !Number.isFinite(v) ? null : v;
+  }
+
+  // Batches one machine finishes in time when it starts on `from` and must pay by `to`.
+  function rounds(route, from, to) {
+    const limit = to - route.delay - route.aging;
+    let n = 0, at = from * 1600;
+    for (;;) {
+      const done = route.nextMorning ? (Math.floor(at / 1600) + 1) * 1600 : at + route.minutes;
+      let day = Math.floor(done / 1600);
+      at = done;
+      if (done - day * 1600 >= 1200) { day += 1; at = day * 1600; }
+      if (day > limit) return n;
+      n += 1;
+    }
   }
 
   function routesFor(name, opts, s) {
@@ -197,7 +211,11 @@
       const first = a.id === 'cask' ? s.machines.keg : s.machines[a.id];
       const firstDays = (recipe.processMinutes / 1600);
       const rate = a.id === 'cask' ? Math.min(first / firstDays, s.machines.cask / recipe.agingDays) : first / firstDays;
-      return {...a, cap: a.id === 'cask' ? Math.min(first, s.machines.cask) : first, rate};
+      const sale = opts.artisanSale === 'shipping' || opts.artisanSale === 'direct' ? opts.artisanSale : opts.sellMethod;
+      return {...a, cap: a.id === 'cask' ? Math.min(first, s.machines.cask) : first, rate, first,
+        minutes: recipe.processMinutes, nextMorning: !!recipe.nextMorning, aging: recipe.agingDays || 0,
+        delay: recipe.shippingOnly || sale === 'shipping' ? 1 : 0,
+        each: recipe.sellPrice * recipe.outputCount / recipe.inputCount};
     });
   }
 
@@ -207,19 +225,34 @@
     return [...steps];
   }
 
+  // Reinvested income can make a later harvest larger than any in the raw plan. The bound assumes
+  // every unit sells at the best price and all money goes back into seeds.
+  function roomFor(harvests, field) {
+    let top = 0;
+    for (const h of harvests) if (h.units > top) top = h.units;
+    if (!field || field.ceiling <= top || harvests.length < 2) return top;
+    if (!field.seed) return field.ceiling;
+    let money = field.capital, units = harvests[0].units, most = top;
+    for (let i = 1; i < harvests.length && most < field.ceiling; i++) {
+      money += units * field.each - (i > 1 ? units / field.yield * field.seed : 0);
+      units = Math.min(field.ceiling, Math.floor(money / field.seed) * field.yield);
+      if (units > most) most = units;
+    }
+    return Math.min(most, field.ceiling);
+  }
+
   // Fixed counts per harvest to try, in whole batches. Depends only on the raw harvests and the end day.
-  function candidates(route, harvests, end, ceiling) {
+  function candidates(route, harvests, end, room) {
     const size = route.input;
     let top = 0, total = 0;
     for (const h of harvests) { if (h.units > top) top = h.units; total += h.units; }
-    // Reinvested income can make a later harvest larger than any in the raw plan.
-    const room = ceiling > top && harvests.length > 1 ? ceiling : top;
     const most = Math.floor(room / size);
     if (!most) return {counts: [], exhaustive: true};
-    if (most <= EXHAUSTIVE_MAX && total / size * most <= EXHAUSTIVE_WORK) {
+    if ((most <= EXHAUSTIVE_MAX && total / size * most <= EXHAUSTIVE_WORK) || (most <= 40 && total / size * most <= 1500)) {
       return {counts: Array.from({length: most}, (_, i) => (i + 1) * size), exhaustive: true};
     }
     const full = Math.max(1, Math.floor(top / size));
+    const large = total > LARGE_WORK;
     const set = new Set([full, most]);
     const add = (b) => { b = Math.floor(b); if (b >= 1 && b <= most) set.add(b); };
     // Capacity-based counts snap down to a fixed ladder, so nearby end days share candidates.
@@ -227,16 +260,35 @@
     const gap = harvests.length > 1 ? harvests[1].day - harvests[0].day : end - harvests[0].day;
     add(route.cap);
     snap(route.rate * Math.max(gap, 1));
-    snap(route.rate * Math.max(0, end - harvests[0].day) / harvests.length);
-    for (const f of total > LARGE_WORK ? [0.25, 0.5, 0.75] : [0.1, 0.25, 0.5, 0.75]) add(Math.round(full * f));
-    if (total <= LARGE_WORK) add(route.cap * 2);
+    const start = harvests[0].day, put = large ? snap : add;
+    const fit = route.first * rounds(route, start, end);
+    put(Math.min(fit, route.first * rounds(route, start, start + gap)));
+    put(fit / harvests.length);
+    if (harvests.length > 1 && !large) add(route.first * rounds(route, harvests[harvests.length - 1].day, end));
+    const parts = large ? 4 : 6;
+    for (let i = 1; i < parts; i++) add(Math.round(full * i / parts));
+    if (most > full) for (const f of large ? [0.5] : [0.2, 0.4, 0.7]) add(full + (most - full) * f);
+    // When capital limits the early harvests, the counts that matter lie around their sizes.
+    if (!large) {
+      const early = Math.floor(harvests[0].units / size);
+      if (early < full / 2) {
+        for (let i = 1; i <= 4; i++) add(Math.round(early * i / 4));
+        for (const h of harvests) add(h.units / size);
+        for (let b = Math.max(early, 2) * 1.5; b < full / 3; b *= 1.5) add(b);
+      }
+    }
+    if (!large) add(route.cap * 2);
     return {counts: [...set].sort((a, b) => a - b).map((b) => b * size), exhaustive: false};
   }
 
-  function ceilingFor(crop, opts) {
-    if (crop.regrow || opts.period === 'first' || opts.reinvest === false) return 0;
+  function fieldFor(crop, opts, raw, routes) {
+    if (crop.regrow || opts.period === 'first' || opts.reinvest === false || opts.capital == null) return null;
     const desired = opts.desired != null ? opts.desired : (opts.plants == null ? 1 : opts.plants);
-    return (opts.maxTiles != null ? Math.min(desired, opts.maxTiles) : desired) * crop.yieldCount;
+    const ceiling = (opts.maxTiles != null ? Math.min(desired, opts.maxTiles) : desired) * crop.yieldCount;
+    const sale = raw.events.find((e) => e.eventType === 'payment');
+    const each = Math.max(sale ? sale.amount / sale.quantity : 0, ...routes.map((r) => r.each));
+    const known = raw.seed > 0 && !raw.ownedSeeds && !raw.fertilizerCost && !(opts.fertilizer && opts.fertilizer !== 'none');
+    return {ceiling, seed: known ? raw.seed : 0, capital: known ? opts.capital - raw.initialCost : 0, each, yield: crop.yieldCount};
   }
 
   // Higher score wins. On a tie the earlier last payment wins, then the earlier candidate.
@@ -256,42 +308,70 @@
 
   // One search shared by a single end day and the series over all end days.
   // evaluate(method, count) returns the scored plan, or null when nothing was processed.
-  function explore(raw, harvests, end, ceiling, routes, goal, evaluate) {
+  function explore(raw, harvests, end, field, routes, goal, evaluate) {
     let best = {method: 'raw', count: 0, plan: raw};
     let exhaustive = true;
     const tested = [];
-    const tried = new Set();
+    const room = roomFor(harvests, field);
     const attempt = (t, count) => {
-      const key = t.method + count;
-      if (tried.has(key)) return;
-      tried.add(key);
-      t.counts.push(count);
+      if (t.seen.has(count)) return false;
       const p = evaluate(t.method, count);
-      if (!p) return;
+      t.seen.set(count, p);
+      t.counts.push(count);
+      if (!p) return true;
       if (!t.plan || better(p, t.plan, goal)) { t.plan = p; t.count = count; }
       if (better(p, best.plan, goal)) best = {method: t.method, count, plan: p};
+      return true;
     };
     for (const route of routes) {
-      const c = candidates(route, harvests, end, ceiling);
+      const c = candidates(route, harvests, end, room);
       if (!c.counts.length) continue;
       if (!c.exhaustive) exhaustive = false;
-      const t = {method: route.id, product: route.product, counts: [], exhaustive: c.exhaustive, size: route.input, count: 0, plan: null};
+      const t = {method: route.id, product: route.product, counts: [], exhaustive: c.exhaustive, size: route.input, count: 0, plan: null, seen: new Map()};
       tested.push(t);
       for (const count of c.counts) attempt(t, count);
     }
-    // Narrow in on the winner of a limited search, halfway to its tested neighbours.
-    const t = tested.find((x) => x.method === best.method);
-    if (t && !t.exhaustive) {
-      for (let round = 0; round < 3; round++) {
-        const sorted = [0, ...t.counts].sort((x, y) => x - y), i = sorted.indexOf(best.count);
+    // Narrow in around a count, halfway to its tested neighbours.
+    const refine = (t, from, limit) => {
+      let at = from;
+      for (let round = 0; round < limit; round++) {
+        const sorted = [0, ...t.counts].sort((x, y) => x - y), i = sorted.indexOf(at);
         const mid = (x, y) => Math.round((x + y) / 2 / t.size) * t.size;
         const near = [mid(sorted[i - 1], sorted[i])];
         if (i + 1 < sorted.length) near.push(mid(sorted[i], sorted[i + 1]));
-        for (const n of near) if (n > 0) attempt(t, n);
+        let moved = false;
+        for (const n of near) {
+          if (n <= 0 || !attempt(t, n)) continue;
+          moved = true;
+          const p = t.seen.get(n);
+          if (p && better(p, t.seen.get(at), goal)) at = n;
+        }
+        if (!moved) break;
       }
-      t.counts.sort((x, y) => x - y);
+    };
+    let total = 0;
+    for (const h of harvests) total += h.units;
+    const large = total > LARGE_WORK;
+    const floor = score(raw, goal), lead = score(best.plan, goal) - floor, leader = best.method;
+    for (const t of tested) {
+      if (t.exhaustive || !t.plan) continue;
+      // Routes far behind the leader are left as they are, and very large plans refine only the leader.
+      if (large ? t.method !== leader : score(t.plan, goal) - floor < lead / 2) continue;
+      const sorted = t.counts.filter((n) => t.seen.get(n));
+      const peaks = sorted.filter((n, i) => (i === 0 || better(t.seen.get(n), t.seen.get(sorted[i - 1]), goal))
+        && (i === sorted.length - 1 || !better(t.seen.get(sorted[i + 1]), t.seen.get(n), goal)));
+      peaks.sort((x, y) => (better(t.seen.get(x), t.seen.get(y), goal) ? -1 : 1));
+      for (const n of peaks.slice(0, large ? 1 : 2)) refine(t, n, large ? 3 : 5);
     }
-    for (const t of tested) { t.value = score(t.plan, goal); delete t.plan; }
+    // A processed plan can have harvests of other sizes than the raw one. Try those sizes too.
+    if (!large && best.method !== 'raw') {
+      const t = tested.find((x) => x.method === best.method);
+      if (!t.exhaustive) {
+        const sizes = new Set(best.plan.sizes ? best.plan.sizes() : best.plan.processing.harvests.map((h) => h.units));
+        for (const n of sizes) { const c = Math.floor(n / t.size) * t.size; if (c > 0) attempt(t, c); }
+      }
+    }
+    for (const t of tested) { t.counts.sort((x, y) => x - y); t.value = score(t.plan, goal); delete t.plan; delete t.seen; }
     return {...best, exhaustive, tested};
   }
 
@@ -304,7 +384,7 @@
     result.used = goalFor(raw, s.goal);
     if (!routes.length) return {...result, reason: Artisan.machinesFor(crop.name).length ? 'noCapacity' : 'noRecipe'};
     const harvests = raw.events.filter((e) => e.eventType === 'harvest').map((e) => ({day: e.day, units: e.quantity}));
-    const found = explore(raw, harvests, raw.periodEnd, ceilingFor(crop, opts), routes, result.used, (method, count) => {
+    const found = explore(raw, harvests, raw.periodEnd, fieldFor(crop, opts, raw, routes), routes, result.used, (method, count) => {
       const p = Ledger.planScenario(crop, {...tryOptions(crop.name, opts, s, method, count), compact: true});
       return p.assignedProcessed ? p : null;
     });
@@ -351,7 +431,7 @@
     const long = Ledger.planScenario(crop, {...(auto ? rawOptions(at(to)) : ledgerOptions(crop.name, at(to), s)), trace: true});
     const base = long.harvests && long.cash != null ? Ledger.scoresByEndDay(long, from, to) : [];
     const routes = auto && base.length ? routesFor(crop.name, opts, s) : [];
-    const ceiling = ceilingFor(crop, opts);
+    const field = routes.length ? fieldFor(crop, opts, long, routes) : null;
     const cache = new Map();
     const seriesFor = (method, count) => {
       const key = method + count;
@@ -367,7 +447,7 @@
       const i = day - from, raw = base[i];
       if (!raw) { out.push({day, value: null}); continue; }
       if (!routes.length) { out.push({day, value: score(raw, s.goal)}); continue; }
-      const found = explore(raw, long.trace.harvests.slice(0, raw.harvestCount), day, ceiling, routes, goalFor(raw, s.goal), (method, count) => {
+      const found = explore(raw, long.trace.harvests.slice(0, raw.harvestCount), day, field, routes, goalFor(raw, s.goal), (method, count) => {
         const c = seriesFor(method, count);
         return c.first <= day ? c.scores[i] : null;
       });

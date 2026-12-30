@@ -212,7 +212,7 @@
       const says = (M.goalOf(state) === 'cash' ? 'Behövs pengarna ' : 'Slutar odlingen ') + span + ' är ' + r.name + ' bäst' + (M.goalOf(state) === 'cash' ? '' : ' för ' + GOALS[M.goalOf(state)].word);
       return r.name
         ? '<button type="button" id="run-' + i + '" data-to="' + r.to + '" style="' + at + '" aria-pressed="' + on + '" title="' + says + '" aria-label="' + says + '" data-n="' + r.name + '">' + G.crop(r.name) + '<span>' + r.name + '</span></button>'
-        : '<span class="none" style="' + at + '" title="Inget ger vinst ' + span + '"></span>';
+        : '<span class="none" style="' + at + '" title="' + (M.goalOf(state) === 'roi' ? 'Ingen positiv ROI ' : 'Inget ger vinst ') + span + '"></span>';
     }).join(''));
   }
 
@@ -584,8 +584,9 @@
       const c = t.counts, span = c.length === 1 ? num(c[0]) : t.exhaustive ? num(c[0]) + '–' + num(c[c.length - 1]) + (t.size > 1 ? ' i steg om ' + t.size : '') : c.map(num).join(', ');
       return '<li><b>' + route(t.method) + '</b> (' + t.product + '): ' + span + '</li>';
     }).join('');
-    return '<section id="tested"><h3>' + (b.exhaustive ? 'Alla alternativ prövade' : 'Bäst av testade alternativ') + '</h3><p>'
-      + (b.exhaustive ? 'Sökningen jämförde rått med varje möjligt antal per skörd, ' : 'Sökningen jämförde ett urval, ') + plural(b.alternatives, 'alternativ', 'alternativ') + '. Antal per skörd:</p><ul class="limits">' + list + '</ul></section>';
+    return '<section id="tested"><h3>' + (b.exhaustive ? 'Alla fasta antal prövade' : 'Bäst av testade alternativ') + '</h3><p>'
+      + (b.exhaustive ? 'Sökningen jämförde rått med varje fast antal per skörd, ' : 'Sökningen jämförde rått med ett urval av fasta antal per skörd, ') + plural(b.alternatives, 'alternativ', 'alternativ') + ':</p><ul class="limits">' + list + '</ul>'
+      + '<p class="fine">Samma antal gäller varje skörd. Procentandelar och olika antal för olika skördar prövas inte.</p></section>';
   }
 
   function buildWorks() {
@@ -738,7 +739,8 @@
     const slip = $('slip');
     if (!e) {
       const priceless = model.unknown.length && M.fertilizerState(state, []).priceless;
-      put(slip, '<div class="slip-none"><h2>' + (priceless ? 'Inget köpråd' : 'Köp inget i dag') + '</h2><p>' + (priceless ? 'Vinsten är okänd så länge gödslets pris saknas.' : 'Inga frön ger vinst mellan ' + day(state.sow) + ' och ' + day(state.need) + '.') + '</p></div>');
+      const none = priceless ? {title: 'Inget köpråd', text: 'Vinsten är okänd så länge gödslets pris saknas.'} : M.noLeader(model.ranked, state);
+      put(slip, '<div class="slip-none"><h2>' + none.title + '</h2><p>' + none.text + '</p></div>');
       return;
     }
     if (!slip.querySelector('#s-head')) {
@@ -855,7 +857,7 @@
   function say(text) { clearTimeout(sayTimer); sayTimer = setTimeout(() => { $('live').textContent = text; }, 250); }
   function announce() {
     const e = leader(), goal = M.goalOf(state);
-    say(e ? 'Bäst ' + day(state.need) + ': ' + e.name + ', ' + (goal === 'cash' ? 'vinst ' : GOALS[goal].word + ' ') + amount(e.score, goal) : 'Inget ger vinst');
+    say(e ? 'Bäst ' + day(state.need) + ': ' + e.name + ', ' + (goal === 'cash' ? 'vinst ' : GOALS[goal].word + ' ') + amount(e.score, goal) : M.noLeader(model.ranked, state).short);
   }
 
   // ---------- Händelser ----------

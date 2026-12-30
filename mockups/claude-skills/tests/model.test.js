@@ -187,3 +187,19 @@ test('C2: begränsningar och arbetsinsats kommer från motorn', () => {
   assert.equal(w.workDays, hops.work);
   assert.deepEqual(plain(w), plain(P.workload(Model.plan(hops.crop, state))));
 });
+
+test('C2: bara gratis frön med målet ROI beskrivs inte som att inget ger vinst', () => {
+  const state = {...spring, capital: 0, tiles: 60, berrySeeds: 60, processing: P.create({method: 'best', goal: 'roi', machines: fleet})};
+  const {ranked} = Model.evaluate(state);
+  assert.deepEqual(plain(ranked.map((e) => [e.name, e.score])), [['Strawberry', null]]);
+  assert.ok(ranked[0].profit > 0);
+  const none = Model.noLeader(ranked, state);
+  assert.equal(none.title, 'Ingen ROI att jämföra');
+  assert.match(none.text, /^Strawberry ger vinst/);
+  assert.doesNotMatch(none.text + none.short, /ger vinst mellan|Inget ger vinst/);
+
+  const loss = {...spring, capital: 100000, tiles: 60, processing: P.create({method: 'keg', machines: {keg: 1}})};
+  const losing = Model.evaluate(loss).ranked.filter((e) => e.score <= 0);
+  assert.ok(losing.length);
+  assert.equal(Model.noLeader(losing, loss).title, 'Köp inget i dag');
+});

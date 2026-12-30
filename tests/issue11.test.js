@@ -158,9 +158,37 @@ describe('search', () => {
     assert.ok(r.best.tested.find((t) => t.method === r.method).counts.includes(r.count));
   });
 
+  it('the limited search finds the best count in cases it used to miss', () => {
+    const season = {period: 'season', source: 'all', compact: true};
+    const melon = run('Melon', best({preservesJar: 20, keg: 8, dehydrator: 5, cask: 5}, 'profit'),
+      {...season, group: 'U', year: 2, capital: 2000, desired: 53, maxTiles: 53, horizonDays: 28, sellMethod: 'shipping'});
+    assert.deepEqual([melon.best.exhaustive, melon.method, melon.count, melon.best.value], [false, 'cask', 19, 39685]);
+    const wheat = run('Wheat', best({preservesJar: 5, keg: 5, dehydrator: 5, cask: 5}, 'profit'),
+      {...season, group: 'U', capital: 1500, desired: 100, maxTiles: 100, horizonDays: 28});
+    assert.equal(wheat.best.value, 122450);
+    const choy = run('Bok Choy', best({preservesJar: 5, keg: 5}),
+      {...season, group: 'F', capital: 150, desired: 59, maxTiles: 59, horizonDays: 21, sellMethod: 'shipping'});
+    assert.equal(choy.best.value, 2070);
+  });
+
+  it('a search narrowed by scarce capital still covers every reachable count', () => {
+    const opts = {period: 'season', source: 'all', capital: 100, desired: 54, maxTiles: 54, horizonDays: 14, compact: true};
+    const r = run('Potato', best({preservesJar: 5, keg: 5}, 'profit'), opts);
+    assert.equal(r.best.exhaustive, true);
+    let top = -Infinity;
+    for (const artisanMachine of ['preservesJar', 'keg']) {
+      for (let processCount = 0; processCount <= 54; processCount++) {
+        top = Math.max(top, plan('Potato', {...opts, processCount, artisanMachine, artisanMachines: 5}).projectedProfit);
+      }
+    }
+    assert.equal(r.best.value, top);
+  });
+
   it('the series over end days agrees with a search per end day', () => {
     const cases = [
       ['Potato', {capital: 400, desired: 40}, 'cash'],
+      ['Wheat', {group: 'U', capital: 600, desired: 90, sellMethod: 'shipping'}, 'profit'],
+      ['Bok Choy', {group: 'F', capital: 300, desired: 80}, 'cash'],
       ['Melon', {group: 'U', capital: 1000, desired: 12, sellMethod: 'shipping'}, 'profit'],
       ['Hops', {group: 'U', desired: 30}, 'roi'],
       ['Starfruit', {location: 'greenhouse', source: 'all', shops: ['oasis'], fertilizer: 'speed', capital: 20000, desired: 30}, 'cash']
