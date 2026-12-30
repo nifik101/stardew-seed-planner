@@ -167,3 +167,19 @@ describe('period length', () => {
     assert.match(r.skipReason, /högst 400 dagar/);
   });
 });
+
+describe('Unmilled Rice in a Keg', () => {
+  const rice = {year: 2, period: 'first', processPercent: 100, artisanMachine: 'keg'};
+
+  it('makes one Juice in 6 000 minutes for 67 g', () => {
+    // Harvested on day 9. 6 000 / 1 600 = 3.75 machine days, collected on day 13.
+    const r = plan('Unmilled Rice', rice);
+    const paid = r.events.filter((e) => e.eventType === 'payment');
+    assert.deepEqual(paid.map((e) => [e.product, e.quantity, e.amount, e.day]), [['Juice', 1, 67, 13]]);
+    assert.equal(r.machineDays, 3.75);
+  });
+
+  it('sells for 93 g with Artisan', () => {
+    assert.equal(plan('Unmilled Rice', {...rice, farming: 10, profession10: 'artisan'}).revenue, 93);
+  });
+});

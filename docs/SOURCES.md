@@ -81,10 +81,10 @@ Spelversion 1.6. Kontrolldatum 2026-12-29. Förädlingen ligger i `web/artisan.j
 | Regel | Källa | Antagande |
 |---|---|---|
 | Preserves Jar: grönsak → Pickles, frukt → Jelly, 4000m, 2 × bas + 50 | https://stardewvalleywiki.com/Preserves_Jar, https://stardewvalleywiki.com/Pickles | Insatsens kvalitet påverkar inte produkten. Inläggning 06:00 ger färdig dag +2 kl. 19:20 |
-| Keg: grönsak → Juice 6000m, floor(2,25 × bas); frukt → vin 10000m, 3 × bas | https://stardewvalleywiki.com/Keg, https://stardewvalleywiki.com/Juice, https://stardewvalleywiki.com/Wine, https://stardewvalleywiki.com/Module:Calcsellprice | Wheat → Beer 200 g, Hops → Pale Ale 300 g, Tea Leaves → Green Tea 100 g, Unmilled Rice → 2 Vinegar à 100 g, Coffee Bean 5 → Coffee 150 g |
+| Keg: grönsak → Juice 6000m, floor(2,25 × bas); frukt → vin 10000m, 3 × bas | https://stardewvalleywiki.com/Keg, https://stardewvalleywiki.com/Juice, https://stardewvalleywiki.com/Wine, https://stardewvalleywiki.com/Module:Calcsellprice | Wheat → Beer 200 g, Hops → Pale Ale 300 g, Tea Leaves → Green Tea 100 g, Unmilled Rice → Juice 67 g, Coffee Bean 5 → Coffee 150 g |
 | Dehydrator: 5 frukter, klar nästa morgon, floor(7,5 × bas) + 25; russin 600 g | https://stardewvalleywiki.com/Dehydrator, https://stardewvalleywiki.com/Dried_Fruit, https://stardewvalleywiki.com/Raisins | Samma typ och kvalitet. Rest under 5 säljs rå |
 | Cask endast källare: vin 14/28/56, öl 7/14/28, Pale Ale 9/17/34 dagar | https://stardewvalleywiki.com/Cask | Juice kan inte lagras. Standardmål guld |
-| Artisan +40 %, Coffee undantas | https://stardewvalleywiki.com/Artisan_Goods, https://stardewvalleywiki.com/Coffee | Coffee säljs via leveranslåda. Vinägerns Artisan-bonus är inte separat bekräftad på varusidan |
+| Artisan +40 %, Coffee undantas | https://stardewvalleywiki.com/Artisan_Goods, https://stardewvalleywiki.com/Coffee | Coffee säljs via leveranslåda |
 | Direktförsäljning betalar samma dag, leveranslåda nästa morgon | https://stardewvalleywiki.com/Shipping | Hämtning samma dag som produkten är klar, eller nästa morgon om den blir klar från 02:00 |
 | Potatis 80 g, Pickles 210 g, Juice 180 g | https://stardewvalleywiki.com/Potato, https://stardewvalleywiki.com/Vegetables | Normal kvalitet utan yrke |
 | Gödsel påverkar odling, inte maskin | fas 2-källor | Samma recept och tid oavsett gödsel |
@@ -152,6 +152,7 @@ Spelversion 1.6.
 | Sweet Gem Berry får ingen Tiller-bonus och kan inte förädlas | https://stardewvalleywiki.com/Sweet_Gem_Berry | Säljs rå oavsett vald maskin |
 | Egg Festival hålls vår dag 13 | https://stardewvalleywiki.com/Egg_Festival | Köp antas bara i planer som startar på våren senast dag 13. Planer väntar inte in nästa års festival |
 | Artisan +40 %, avrundat nedåt: Potato Juice 252 g, Dried Starfruit 7 910 g | https://stardewvalleywiki.com/Potato, https://stardewvalleywiki.com/Starfruit | Räknas som floor(pris × 14 / 10). Lagrad produkt avrundas först för kvalitet |
+| 1 Unmilled Rice i Keg → 1 Juice, 6 000 min, 67 g (93 g med Artisan) | https://stardewvalleywiki.com/Unmilled_Rice, https://stardewvalleywiki.com/Keg, https://stardewvalleywiki.com/Vinegar | Vinegar kräver malen Rice. Mill stöds inte |
 | Perioder över 400 dagar | Kalkylgräns i `web/ledger.js` | Avvisas. Betalningar efter periodens slut redovisas ändå |
 
 ## Speldata

@@ -42,5 +42,6 @@ T1–T4 körs med `node --test tests/economy.test.js`. T5–T6 körs med `node -
 | M4 | Strawberry i Greenhouse utanför våren | Inget köp. Eget lager planteras dag 1. |
 | M5 | Artisan: Potato Juice och Dried Starfruit | 252 g och 7 910 g. |
 | M6 | Horisont 400 respektive 401 dagar | 400 räknas klart. 401 avvisas med förklaring. |
+| M7 | 1 Unmilled Rice år 2, skörd dag 9, en Keg | 1 Juice dag 13 för 67 g, 93 g med Artisan. |
 
 Kontrollera även att varje skördad enhet redovisas exakt en gång, att kassan aldrig finansierar köp med framtida intäkter och att slutsaldo = startkapital + inbetalningar − utbetalningar. Sannolikhetsvägda enheter får inte planteras eller bearbetas som fysiska bråkdelar.

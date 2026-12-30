@@ -80,7 +80,6 @@
     if (crop === 'Wheat') return {product: 'Beer', sellPrice: 200, processMinutes: 1750, artisanBonus: true, outputCount: 1, inputCount: 1, cask: true};
     if (crop === 'Hops') return {product: 'Pale Ale', sellPrice: 300, processMinutes: 2250, artisanBonus: true, outputCount: 1, inputCount: 1, cask: true};
     if (crop === 'Tea Leaves') return {product: 'Green Tea', sellPrice: 100, processMinutes: 180, artisanBonus: true, outputCount: 1, inputCount: 1, cask: false};
-    if (crop === 'Unmilled Rice') return {product: 'Vinegar', sellPrice: 100, processMinutes: 600, artisanBonus: true, outputCount: 2, inputCount: 1, cask: false};
     if (crop === 'Coffee Bean') return {product: 'Coffee', sellPrice: 150, processMinutes: 120, artisanBonus: false, outputCount: 1, inputCount: 5, sameQuality: true, shippingOnly: true, cask: false};
     if (FRUITS.has(crop)) return {product: 'Wine', sellPrice: base * 3, processMinutes: 10000, artisanBonus: true, outputCount: 1, inputCount: 1, cask: true};
     if (VEGETABLES.has(crop)) return {product: 'Juice', sellPrice: Math.floor(base * 2.25), processMinutes: 6000, artisanBonus: true, outputCount: 1, inputCount: 1, cask: false};
