@@ -147,7 +147,7 @@ Spelversion 1.6.
 | Spelaren svimmar 02:00 | https://stardewvalleywiki.com/Day_Cycle | En sats som blir klar 02:00–06:00 hämtas 06:00 nästa dag. Keg ger därför 9 Coffee samma dag och 10 per dygn |
 | Preserves Jar 4 000 min, Coffee 120 min | https://stardewvalleywiki.com/Preserves_Jar, https://stardewvalleywiki.com/Keg | Maskindagar = processtid / 1 600 |
 | Dehydrator är klar nästa morgon | https://stardewvalleywiki.com/Dehydrator | En sats per dygn. Dried Fruit-sidans 1 750 min används inte |
-| Cask lagrar i hela dagar | https://stardewvalleywiki.com/Cask | Lagringen börjar när produkten hämtas ur Keg. Samma maskinplats är upptagen hela kedjan |
+| Cask lagrar i hela dagar | https://stardewvalleywiki.com/Cask | Lagringen börjar när produkten hämtas ur Keg. Keg och Cask har egna köer sedan ärende 10 |
 | Cactus Seeds växer bara i växthus, i kruka inomhus eller på Ginger Island | https://stardewvalleywiki.com/Cactus_Seeds, https://stardewvalleywiki.com/Crops | Krukor stöds inte |
 | Sweet Gem Berry får ingen Tiller-bonus och kan inte förädlas | https://stardewvalleywiki.com/Sweet_Gem_Berry | Säljs rå oavsett vald maskin |
 | Egg Festival hålls vår dag 13 | https://stardewvalleywiki.com/Egg_Festival | Köp antas bara i planer som startar på våren senast dag 13. Planer väntar inte in nästa års festival |
@@ -155,6 +155,21 @@ Spelversion 1.6.
 | 1 Unmilled Rice i Keg → 1 Juice, 6 000 min, 67 g (93 g med Artisan) | https://stardewvalleywiki.com/Unmilled_Rice, https://stardewvalleywiki.com/Keg, https://stardewvalleywiki.com/Vinegar | Vinegar kräver malen Rice. Mill stöds inte |
 | Ofärdig förädling vid periodens slut | Kalkylregel i `web/ledger.js` | Räknas i råvaror, så en ofärdig sats Dried Fruit eller Coffee är 5 |
 | Perioder över 400 dagar | Kalkylgräns i `web/ledger.js` | Avvisas. Betalningar efter periodens slut redovisas ändå |
+
+## Gemensamt förädlingsval · 2026-12-30
+
+Spelversion 1.6. Inga nya spelvärden. Recept, priser och tider kommer från tabellerna ovan. Antagandena ligger i `web/processing.js`, `web/ledger.js` och `web/artisan.js`.
+
+| Regel | Källa | Antagande |
+|---|---|---|
+| Keg och Cask är olika maskiner | https://stardewvalleywiki.com/Keg, https://stardewvalleywiki.com/Cask | Keg blir ledig när drycken hämtas. Är alla Cask upptagna väntar drycken i lager och lagras i turordning. Flytten till Cask räknas som en åtgärd |
+| Antal Keg i kedjan | Kalkylregel | `artisanKegs`. Utelämnas det används lika många Keg som Cask, men som egna maskiner |
+| Saknat recept eller 0 maskiner | Kalkylregel | Hela skörden säljs rå. Ingen annan maskin väljs. Det gäller även Cask utan Keg och Keg utan Cask när lagring är vald |
+| Andel per skörd | Kalkylregel | Avrundas till närmaste heltal för varje faktisk skörd. Fast antal begränsas av skörden |
+| Ofullständiga satser | Kalkylregel | Rest under receptstorlek säljs rå samma skördedag och sparas inte till nästa skörd |
+| Kö | Kalkylregel | En sats står i kö om den inte kan starta direkt efter skörd. Kön fortsätter efter periodens slut |
+| Tid per sats i C2 | https://stardewvalleywiki.com/Day_Cycle | Processtid / 1 600 minuter plus lagringstid |
+| Maskinpark | Kalkylregel | Varje gröda är ett eget alternativ med hela parken. Startvärdet 5 per maskintyp är ett exempelvärde. Maskinernas pris ingår inte |
 
 ## Speldata
 

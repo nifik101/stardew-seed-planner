@@ -116,6 +116,20 @@ a { color: inherit; text-underline-offset: 3px; }
 .note { font-size: 13px; color: var(--soil-ink-2); }
 .link { text-decoration: underline; text-underline-offset: 3px; font-weight: 500; align-self: flex-start; min-height: 30px; }
 
+/* Gemensam förädling */
+.works { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; padding: 0 var(--pad) 16px; }
+.works-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.works-group > b { font-weight: 700; }
+.methods { display: flex; flex-wrap: wrap; gap: 2px; }
+.methods button { height: 34px; padding: 0 12px; border-radius: 8px; font-weight: 500; }
+.methods [aria-pressed='true'] { background: var(--soil-ink); color: var(--on-ink); font-weight: 700; }
+.works label { display: flex; align-items: center; gap: 6px; }
+.works input, .works select { height: 32px; padding: 0 6px; border: 0; border-radius: 7px; background: var(--pane); }
+.works input { width: 3.4em; text-align: center; font-weight: 700; }
+.works label[data-used] input { box-shadow: inset 0 0 0 1.5px var(--soil-ink); }
+.works .note { flex-basis: 100%; }
+.works .note.wrong { color: oklch(0.400 0.160 20); font-weight: 700; }
+
 /* Arbetsytan */
 .work { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; align-items: start; padding: 0 var(--pad) 28px; }
 .chart { position: relative; --edge: calc(100% - var(--cols)); }
@@ -223,6 +237,15 @@ a { color: inherit; text-underline-offset: 3px; }
 .on .nm { font-weight: 700; }
 .pick small { font-size: 12px; color: var(--soil-ink-2); white-space: nowrap; }
 .pick small:empty { display: none; }
+@media (min-width: 700px) {
+  [data-made] { --gut: 236px; --row: 42px; }
+  [data-made] .pick { display: grid; grid-template-columns: 20px minmax(0, 1fr); grid-template-rows: auto auto; align-content: center; gap: 0 8px; line-height: 1.25; }
+  [data-made] .pick .glyph { grid-row: 1 / 3; }
+  [data-made] .pick small { grid-column: 2; overflow: hidden; text-overflow: ellipsis; }
+  [data-made] .row .v.back { white-space: normal; line-height: 1.15; }
+}
+@media (min-width: 2200px) { [data-made] { --gut: 270px; --row: 50px; } [data-made] .pick small { font-size: 14px; } }
+.pick small[data-fallback] { justify-self: start; max-width: 100%; padding: 0 5px; border-radius: 4px; background: var(--soil-ink); color: var(--on-ink); font-weight: 700; }
 .cmp { position: relative; z-index: 2; width: 26px; height: 26px; margin-left: 2px; border-radius: 6px; display: grid; place-items: center; opacity: 0.45; }
 .cmp .ico + .ico, .cmp[aria-pressed='true'] .ico:first-child { display: none; }
 .cmp[aria-pressed='true'] .ico + .ico { display: block; }
@@ -271,6 +294,8 @@ a { color: inherit; text-underline-offset: 3px; }
 .slip h2 { font-size: 30px; line-height: 1.08; letter-spacing: -0.03em; display: flex; gap: 12px; align-items: flex-start; }
 .slip h2 .glyph { width: 34px; height: 34px; margin-top: 2px; }
 .lede { color: var(--on-ink-2); margin-top: 8px; }
+.how { margin-top: 10px; font-weight: 700; }
+.how[data-fallback] { padding: 6px 10px; border-radius: 8px; background: var(--on-ink); color: var(--soil-ink); }
 .facts { display: grid; gap: 2px; margin-top: 16px; }
 .facts div { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--ink-line); }
 .facts dt { color: var(--on-ink-2); }
@@ -301,9 +326,11 @@ a { color: inherit; text-underline-offset: 3px; }
 .diary li:last-child { border: 0; }
 .diary li > span { color: var(--on-ink-2); white-space: nowrap; }
 .diary .split { display: block; font-weight: 700; padding-top: 14px; }
-#p-figures dl div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--ink-line); }
-#p-figures dt { color: var(--on-ink-2); }
-#p-figures dd { font-weight: 500; text-align: right; }
+#p-figures dl div, #proc-out dl div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--ink-line); }
+#proc-out dl { margin-bottom: 16px; }
+.queue { margin: -8px 0 16px; }
+#p-figures dt, #proc-out dt { color: var(--on-ink-2); }
+#p-figures dd, #proc-out dd { font-weight: 500; text-align: right; }
 
 .machines { display: grid; gap: 4px; }
 .machines label { position: relative; display: block; cursor: pointer; }
@@ -324,6 +351,12 @@ a { color: inherit; text-underline-offset: 3px; }
 .share { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .share input { flex: 1; min-width: 0; accent-color: var(--wall); height: 30px; }
 .share output { width: 48px; text-align: right; font-weight: 700; }
+.modes { grid-column: 1 / -1; display: flex; gap: 2px; padding: 3px; background: var(--ink-lift); border-radius: 9px; }
+.modes button { flex: 1; height: 30px; border-radius: 6px; font-weight: 500; color: var(--on-ink-2); }
+.modes [aria-pressed='true'] { background: var(--on-ink); color: var(--soil-ink); font-weight: 700; }
+.share input[inputmode] { flex: none; width: 48px; height: 32px; border: 0; border-radius: 7px; background: var(--ink-lift); text-align: center; font-weight: 700; }
+#own { margin-bottom: 10px; }
+#own .link { min-height: 24px; }
 .dials select { justify-self: end; height: 36px; padding: 0 8px; border: 0; border-radius: 8px; background: var(--ink-lift); color: var(--on-ink); }
 #proc-out { margin-top: 16px; }
 .big { font-size: 22px; letter-spacing: -0.02em; }
@@ -352,7 +385,7 @@ a { color: inherit; text-underline-offset: 3px; }
 .src { font-size: 13px; line-height: 1.3; color: var(--soil-ink-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 
 @media (hover: hover) and (pointer: fine) {
-  .views button:not([aria-current]):hover, .seasons button[aria-pressed='false']:hover, .terms-toggle:hover, .cmp:hover { background: oklch(0.255 0.060 345 / 0.1); }
+  .views button:not([aria-current]):hover, .seasons button[aria-pressed='false']:hover, .terms-toggle:hover, .methods button[aria-pressed='false']:hover, .cmp:hover { background: oklch(0.255 0.060 345 / 0.1); }
   .row:hover, .foods li:not(.on):hover { background: oklch(0.255 0.060 345 / 0.06); }
   .row.on:hover { background: oklch(0.255 0.060 345 / 0.13); }
   .row:hover .cmp { opacity: 1; }

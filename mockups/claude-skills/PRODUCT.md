@@ -39,7 +39,7 @@ Säsonger om 28 dagar. Beslut fattas ofta: dag 1, efter varje skörd, inför Egg
 
 ## Evidence on Hand
 
-Speldata version 1.6 med källor i `docs/SOURCES.md`. 125 automatiska tester. Inga användarintervjuer.
+Speldata version 1.6 med källor i `docs/SOURCES.md`. 235 automatiska tester. Inga användarintervjuer.
 
 ## Product Principles
 

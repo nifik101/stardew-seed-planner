@@ -18,7 +18,6 @@
   const edge = (d) => (d - 1) / state.span * 100;
   const mid = (d) => (d - 0.5) / state.span * 100;
   const icon = (d) => '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><path d="' + d + '"/></svg>';
-  const SHORT = {preservesJar: 'Jar', keg: 'Keg', dehydrator: 'Dehydr.', cask: 'Cask'};
   const PLUS = 'M6 1.500v9M1.500 6h9', CHECK = 'm2 6.500 2.700 2.700L10 3.500', DOWN = 'm2 4 4 4 4-4';
 
   // Behåller fokus när innehåll byts ut.
@@ -248,11 +247,12 @@
       li.classList.toggle('on', e === sel);
       const slot = others.indexOf(e);
       li.dataset.slot = slot < 0 ? '' : slot;
-      const proc = state.processing[e.name];
+      const how = howShort(e.made), tag = li.querySelector('small');
       const pick = li.querySelector('.pick');
       pick.setAttribute('aria-pressed', e === sel);
-      pick.setAttribute('aria-label', (i + 1) + '. ' + e.name + ', vinst ' + g(e.cash) + (e.back ? ', insatsen tillbaka ' + day(e.back) : ', insatsen kommer inte tillbaka'));
-      li.querySelector('small').textContent = proc && proc.percent ? SHORT[proc.machine] : '';
+      pick.setAttribute('aria-label', (i + 1) + '. ' + e.name + (how ? ', ' + how : '') + ', vinst ' + g(e.cash) + (e.back ? ', insatsen tillbaka ' + day(e.back) : ', insatsen kommer inte tillbaka'));
+      tag.textContent = how; tag.title = how;
+      tag.toggleAttribute('data-fallback', fallback(e.made));
       const cmp = li.querySelector('.cmp');
       cmp.hidden = e === sel;
       cmp.setAttribute('aria-pressed', ui.compare.includes(e.name));
@@ -290,7 +290,7 @@
       ? '<details id="d-' + key + '" data-key="' + key + '"' + (ui.open[key] ? ' open' : '') + '><summary>' + icon(DOWN) + title + '</summary><ul>' + items.map((e) => '<li>' + G.crop(e.name) + '<b>' + e.name + '</b><span>' + line(e) + '</span></li>').join('') + '</ul></details>' : '';
     const priceless = M.fertilizerState(state, model.ranked).priceless;
     html += group('unknown', plural(unknown.length, 'gröda', 'grödor') + ' utan säker' + (priceless ? ' kostnad' : 't fröpris'), unknown,
-      (e) => e.plan.plants + ' plantor säljs för ' + g(e.plan.revenue) + '. ' + esc(priceless ? 'Gödslets pris är okänt.' : M.Economy.sourceNotes[e.name] || 'Fröna säljs inte för guld i butikerna du valt.'));
+      (e) => e.plan.plants + ' plantor säljs för ' + g(e.plan.revenue) + (howShort(e.made) ? ' (' + howShort(e.made) + ')' : '') + '. ' + esc(priceless ? 'Gödslets pris är okänt.' : M.Economy.sourceNotes[e.name] || 'Fröna säljs inte för guld i butikerna du valt.'));
     html += group('late', plural(late.length, 'gröda', 'grödor') + ' ger ingen skörd', late, (e) => {
       const p = e.name && M.plan(e.crop, state, {need: state.span});
       return p.harvests ? 'Första skörden är ' + day(p.calendarDays[0]) + '.' : esc(e.plan.skipReason);
@@ -306,11 +306,14 @@
       return '<div class="empty"><h2>Gödslets pris är okänt</h2><p>' + M.Economy.fertilizerDefs[state.fertilizer].label + ' säljs inte för guld, så vinsten går inte att räkna ut. Har du redan gödslet kan du räkna det som gratis.</p><button type="button" class="solid" id="own-fertilizer">Jag har redan gödslet</button></div>';
     }
     if (state.capital != null) {
-      const prices = M.evaluate({...state, capital: null, tiles: 1, processing: {}}).ranked.map((e) => e.plan.initialCost).filter((v) => v > 0);
+      const prices = M.evaluate({...state, capital: null, tiles: 1, processing: P.create()}).ranked.map((e) => e.plan.initialCost).filter((v) => v > 0);
       const least = Math.min(...prices);
       if (state.capital < least && prices.length) return '<div class="empty"><h2>Pengarna räcker inte till ett enda frö</h2><p>Billigaste fröet som hinner ge skörd kostar ' + num(least) + ' g.</p></div>';
     }
     const first = runs.find((r) => r.name);
+    if (!first && M.processingActive(state) && M.evaluate({...state, need: state.span, processing: P.create()}).ranked.some((e) => e.cash > 0)) {
+      return '<div class="empty"><h2>Förädlingen ger ingen vinst till ' + day(state.span) + '</h2><p>Pengarna kommer senare eller inte alls med det här valet.</p><button type="button" class="solid" id="to-raw">Sälj allt rått</button></div>';
+    }
     if (first) return '<div class="empty"><h2>Inget hinner ge skörd till ' + day(state.need) + '</h2><p>Tidigast är ' + first.name + ', som ger vinst ' + day(first.from) + '.</p><button type="button" class="solid" id="to-first" data-day="' + first.from + '">Flytta slutet till ' + day(first.from) + '</button></div>';
     return '<div class="empty"><h2>För sent att så den här säsongen</h2><p>Inget du kan köpa hinner mogna från ' + day(state.sow) + '. Spara guldet till nästa säsong.</p></div>';
   }
@@ -344,34 +347,33 @@
       if (t === 'plant' || t === 'replant') add(e.day, 'sow', e.quantity);
       if (t === 'harvest') add(e.day, 'cut', e.quantity);
       if (t === 'processStart') { add(e.day, 'load', 1); at(e.day).machine = M.MACHINES[e.destination] || 'maskin'; }
+      if (t === 'caskStart') { add(e.day, 'age', e.quantity); at(e.day).product = e.product; }
       if (t === 'pickup') { add(e.day, 'fetch', e.quantity); at(e.day).product = e.product; }
       if (t === 'payment') add(e.day, 'in', e.amount || 0);
     }
     const list = [...days].filter(([, o]) => Object.keys(o).length).sort((a, b) => a[0] - b[0]);
-    let late = false;
+    let late = false, cash = state.capital == null ? 0 : state.capital, next = 0;
     return '<ol class="diary">' + list.map(([d, o]) => {
       const t = [];
       if (o.cut) t.push('skörda ' + num(o.cut));
       if (o.fetch) t.push('hämta ' + num(o.fetch) + ' ' + o.product);
       if (o.in) t.push('få <b class="in">' + num(o.in) + ' g</b>');
       if (o.load) t.push('ladda ' + plural(o.load, 'gång', 'gånger') + ' i ' + o.machine);
+      if (o.age) t.push('flytta ' + num(o.age) + ' ' + o.product + ' till Cask');
       if (o.buy) t.push('köp ' + num(o.buy) + ' frön för ' + num(o.out) + ' g');
       if (o.fertOut) t.push('gödsla ' + plural(o.fert, 'ruta', 'rutor') + ' för ' + num(o.fertOut) + ' g');
       if (o.own) t.push('ta ' + num(o.own) + ' egna frön');
       if (o.sow) t.push('så ' + num(o.sow));
       const text = t.join(', ');
-      const cash = M.Ledger.balanceOnDay(p.events, state.capital == null ? 0 : state.capital, d);
+      for (; next < p.events.length && p.events[next].day <= d; next++) cash += M.Ledger.cashDelta(p.events[next]);
       const split = d > state.need && !late ? (late = true, '<li class="split">Efter ' + day(state.need) + '</li>') : '';
       return split + '<li><span>' + day(d) + '</span><p>' + text.charAt(0).toUpperCase() + text.slice(1) + '</p><span>' + num(cash) + '</span></li>';
     }).join('') + '</ol>';
   }
 
   function brake(e) {
-    const lev = M.leverage(e.crop, state, e), proc = state.processing[e.name];
-    if (proc && proc.percent) {
-      const more = M.plan(e.crop, {...state, processing: {[e.name]: {...proc, machines: proc.machines + 5}}}).cash - e.cash;
-      if (more > Math.max(lev.gold, lev.tiles, 0)) return '<p>Maskinerna bromsar. Fem till ger <b>' + signed(more) + ' g</b> ' + day(state.need) + ', utan maskinernas eget pris.</p>';
-    }
+    const lev = M.leverage(e.crop, state, e), more = M.moreMachines(e, state);
+    if (more && more.gain > Math.max(lev.gold, lev.tiles, 0)) return '<p>Maskinerna bromsar. ' + more.extra + ' ' + M.MACHINES[more.machine] + ' till ger <b>' + signed(more.gain) + ' g</b> ' + day(state.need) + ', utan maskinernas eget pris.</p>';
     if (lev.gold <= 0 && lev.tiles <= 0) return '<p>Varken mer guld eller fler rutor ändrar utfallet i det här läget.</p>';
     const bits = [];
     if (lev.gold > 0) bits.push([lev.gold, num(lev.goldStep) + ' g till i dag ger <b>' + signed(lev.gold) + ' g</b> ' + day(state.need) + '.']);
@@ -430,6 +432,11 @@
       ['Garanterad skörd', num(p.unitsGuaranteed) + ' st'], ['Väntad skörd', expected > p.unitsGuaranteed ? 'ca ' + num(expected) + ' st' : 'samma'],
       ['Säljpris, normal', num(c.normal) + ' g'], ['Säljpris, guld', c.goldGame == null ? '–' : num(c.goldGame) + ' g']
     ];
+    if (M.processingActive(state)) {
+      const m = e.made;
+      rows.push(['Metod', m.method === 'raw' ? 'Säljs rått' : route(m.method)]);
+      if (m.product) rows.push(['Produkt', num(m.totals.products) + ' ' + product(m)], ['Förädlade råvaror', num(m.totals.processed)], ['Säljs rått', num(m.totals.raw)]);
+    }
     const notes = [p.offerNote, M.Economy.sourceNotes[c.name]].filter(Boolean).filter((n, i, a) => a.indexOf(n) === i);
     return '<dl>' + rows.map(([k, v]) => '<div><dt>' + k + '</dt><dd>' + v + '</dd></div>').join('') + '</dl>'
       + '<p class="fine">Fröna finns hos ' + c.sources.map((s) => M.Economy.sourceDefs[s].short).join(', ') + '.</p>'
@@ -438,53 +445,157 @@
       + '<p class="fine"><a target="_blank" rel="noopener" href="https://stardewvalleywiki.com/' + encodeURIComponent(c.name.replaceAll(' ', '_')) + '">' + c.name + ' på wikin</a></p>';
   }
 
-  function processControls(e) {
-    const choices = M.machineChoices(e.crop, state);
-    if (!choices.length) return '<p>' + e.name + ' går inte att förädla i någon maskin som planeraren känner till. Sälj den som den är.</p>';
-    const proc = state.processing[e.name];
-    const current = proc && choices.some((c) => c.id === proc.machine) ? proc.machine : null;
-    return '<fieldset class="machines"><legend class="sr">Maskin</legend>'
-      + [{id: '', label: 'Sälj rått', product: null, price: e.crop.normal}, ...choices].map((c) =>
-        '<label><input type="radio" name="machine" id="m-' + (c.id || 'raw') + '" value="' + c.id + '"' + ((current || '') === c.id ? ' checked' : '') + '><span><b>' + c.label + '</b>'
-        + '<span>' + (c.product ? c.product + ' ' + num(c.price) + ' g, ' + plural(c.days, 'dag', 'dagar') + (c.input > 1 ? ', ' + c.input + ' går åt' : '') : num(c.price) + ' g, direkt efter skörd') + '</span>'
-        + '<span data-effect="' + c.id + '"></span></span></label>').join('') + '</fieldset><p class="fine" id="effect-note"></p>'
-      + '<div class="dials"' + (current ? '' : ' hidden') + '>'
-      + '<label for="p-count">Maskiner</label><div class="step"><button type="button" id="p-less" aria-label="En maskin färre">−</button><input id="p-count" inputmode="numeric" value="' + (proc ? proc.machines : 5) + '"><button type="button" id="p-more" aria-label="En maskin till">+</button></div>'
-      + '<label for="p-share">Andel av skörden</label><div class="share"><input type="range" id="p-share" min="0" max="100" step="5" value="' + (proc ? proc.percent : 100) + '"><output id="p-out"></output></div>'
-      + (current === 'cask' ? '<label for="p-cask">Lagra till</label><select id="p-cask">' + [['silver', 'Silver'], ['gold', 'Guld'], ['iridium', 'Iridium']].map(([v, l]) => '<option value="' + v + '"' + (state.cask === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' : '')
-      + '</div>';
+  // ---------- Förädling ----------
+
+  const P = M.Processing;
+  const AGED = {silver: 'silver', gold: 'guld', iridium: 'iridium'};
+  const agedOptions = [['silver', 'Silver'], ['gold', 'Guld'], ['iridium', 'Iridium']];
+  const df = new Intl.NumberFormat('sv-SE', {maximumFractionDigits: 2});
+  const duration = (d) => (d < 1 ? num(d * 1600) + ' min' : df.format(d) + (d === 1 ? ' dag' : ' dagar'));
+  const route = (id) => (id === 'cask' ? 'Keg → Cask' : M.MACHINES[id]);
+  const product = (m) => m.product + (m.caskQuality ? ' (' + AGED[m.caskQuality] + ')' : '');
+  const lacking = (m) => '0 ' + m.missing.map((id) => M.MACHINES[id]).join(' och ');
+  const fallback = (m) => m.status !== 'processed' && m.status !== 'raw';
+  const FALLBACK = {noRecipe: () => 'inget recept', noCapacity: lacking, tooFew: () => 'för få till en sats', noShare: () => 'andelen ger 0'};
+
+  function howShort(m) {
+    const own = m.custom ? 'Eget val: ' : '';
+    if (m.status === 'processed') return own + product(m) + ' · ' + route(m.method);
+    if (fallback(m)) return own + 'Rått · ' + FALLBACK[m.status](m);
+    return M.processingActive(state) ? own + 'Rått' : '';
+  }
+  function howLong(e) {
+    const m = e.made;
+    if (m.status === 'processed') return product(m) + ' i ' + route(m.method) + ', ' + num(m.totals.processed) + ' av ' + num(m.totals.units) + ' förädlas';
+    if (m.status === 'noRecipe') return 'Säljs rått. ' + e.name + ' har inget recept i ' + M.MACHINES[m.requested] + '.';
+    if (m.status === 'noCapacity') return 'Säljs rått. Du har ' + lacking(m) + (m.requested === 'cask' ? ', och lagring kräver både Keg och Cask.' : '.');
+    if (m.status === 'tooFew') return 'Säljs rått. ' + M.MACHINES[m.requested] + ' tar ' + m.input + ' per sats, och ingen skörd ger så många att förädla.';
+    if (m.status === 'noShare') return 'Säljs rått. ' + (m.mode === 'count' ? 'Antalet' : 'Andelen') + ' ger 0 att förädla per skörd.';
+    return M.processingActive(state) ? 'Säljs rått.' : '';
+  }
+  const howTag = (e) => { const t = howLong(e); return t ? '<p class="how"' + (fallback(e.made) ? ' data-fallback' : '') + '>' + t + '</p>' : ''; };
+
+  function buildWorks() {
+    $('works').innerHTML = '<div class="works-group"><b id="g-label">Förädla alla</b><div class="methods" role="group" aria-labelledby="g-label">'
+      + P.METHODS.map((id) => '<button type="button" id="g-' + id + '" data-method="' + id + '">' + (id === 'raw' ? 'Sälj rått' : id === 'cask' ? 'Keg → Cask' : M.MACHINES[id]) + '</button>').join('') + '</div></div>'
+      + '<div class="works-group" id="g-share"><label for="g-percent"><b>Andel per skörd</b><input id="g-percent" inputmode="numeric" autocomplete="off">%</label>'
+      + '<label for="g-age">Lagra till<select id="g-age">' + agedOptions.map(([v, l]) => '<option value="' + v + '">' + l + '</option>').join('') + '</select></label></div>'
+      + '<div class="works-group" role="group" aria-labelledby="g-fleet"><b id="g-fleet">Maskiner jag äger</b>'
+      + P.MACHINES.map((id) => '<label for="g-n-' + id + '">' + M.MACHINES[id] + '<input id="g-n-' + id + '" data-fleet="' + id + '" inputmode="numeric" autocomplete="off"></label>').join('') + '</div>'
+      + '<button type="button" class="link" id="g-clear" hidden></button>'
+      + '<p class="note" id="g-note" role="status"></p>';
   }
 
-  // Varje maskin räknas med samma antal och andel, så att alternativen går att jämföra före valet.
-  function machineEffects(e) {
-    const base = {machines: 5, percent: 100, ...state.processing[e.name]};
-    if (!base.percent) base.percent = 100;
-    const raw = M.plan(e.crop, state, {raw: true}).cash;
-    for (const el of $('proc-in').querySelectorAll('[data-effect]')) {
-      const id = el.dataset.effect;
-      const gap = id ? M.plan(e.crop, {...state, processing: {[e.name]: {...base, machine: id}}}).cash - raw : null;
-      el.textContent = id ? (gap === 0 ? '±0 g' : signed(gap) + ' g') : 'utgångsläge';
+  let worksError = '';
+  function renderWorks() {
+    const s = state.processing, own = Object.keys(s.rows).length;
+    for (const id of P.METHODS) $('g-' + id).setAttribute('aria-pressed', id === s.method);
+    const set = (id, v) => { if ($(id) !== document.activeElement) $(id).value = v; };
+    set('g-percent', s.percent);
+    $('g-age').value = s.caskQuality;
+    $('g-share').hidden = s.method === 'raw';
+    $('g-age').closest('label').hidden = s.method !== 'cask';
+    for (const id of P.MACHINES) {
+      set('g-n-' + id, s.machines[id]);
+      $('g-n-' + id).closest('label').toggleAttribute('data-used', id === s.method || id === 'keg' && s.method === 'cask');
     }
-    if ($('effect-note')) $('effect-note').textContent = 'Skillnad ' + day(state.need) + ' med ' + plural(base.machines, 'maskin', 'maskiner') + ' och ' + base.percent + ' % av skörden. Maskinernas eget pris ingår inte.';
+    $('g-clear').hidden = !own;
+    $('g-clear').textContent = 'Ersätt ' + plural(own, 'eget radval', 'egna radval');
+    let text = '';
+    if (M.processingActive(state)) {
+      const c = M.processingSummary(model.ranked), bits = [plural(c.processed, 'gröda förädlas', 'grödor förädlas')];
+      if (c.noRecipe) bits.push(num(c.noRecipe) + ' säljs rått utan recept');
+      if (c.noCapacity) bits.push(num(c.noCapacity) + ' säljs rått utan maskiner');
+      if (c.other) bits.push(num(c.other) + ' säljs rått för att andelen är för liten');
+      text = bits.join(', ') + '. Varje rad är ett eget alternativ med hela kassan, alla rutor och alla maskiner.';
+    }
+    $('g-note').textContent = worksError || text;
+    $('g-note').classList.toggle('wrong', !!worksError);
+    $('g-note').hidden = !$('g-note').textContent;
+  }
+
+  function setProcessing(next, how) { update({processing: next}, how); announce(); }
+  const wholeIn = (el, max) => { const raw = el.value.replace(/\s/g, ''); return /^\d+$/.test(raw) && +raw <= max ? +raw : undefined; };
+  const MAX_MACHINES = 999, MAX_COUNT = 99999;
+
+  function processControls(e) {
+    const choices = M.machineChoices(e.crop, state), m = e.made;
+    if (!choices.length) return '<p>' + e.name + ' går inte att förädla i någon maskin som planeraren känner till. Sälj den som den är.</p>';
+    const current = choices.some((c) => c.id === m.requested) ? m.requested : 'raw';
+    const used = current === 'raw' ? [] : current === 'cask' ? ['keg', 'cask'] : [current];
+    return '<p class="fine" id="own"></p><fieldset class="machines"><legend class="sr">Maskin för ' + e.name + '</legend>'
+      + [{id: 'raw', label: 'Sälj rått', product: null, price: e.crop.normal}, ...choices].map((c) =>
+        '<label><input type="radio" name="machine" id="m-' + c.id + '" value="' + c.id + '"' + (current === c.id ? ' checked' : '') + '><span><b>' + (c.id === 'raw' ? c.label : route(c.id)) + '</b>'
+        + '<span>' + (c.product ? c.product + ' ' + num(c.price) + ' g, ' + duration(c.days) + (c.input > 1 ? ', ' + c.input + ' går åt' : '') : num(c.price) + ' g, direkt efter skörd') + '</span>'
+        + '<span data-effect="' + c.id + '"></span></span></label>').join('') + '</fieldset><p class="fine" id="effect-note"></p>'
+      + (current === 'raw' ? '' : '<div class="dials">'
+        + used.map((id) => '<label for="p-n-' + id + '">' + M.MACHINES[id] + ' jag äger</label><div class="step"><button type="button" id="p-less-' + id + '" data-step="-1" data-fleet="' + id + '" aria-label="En ' + M.MACHINES[id] + ' färre">−</button><input id="p-n-' + id + '" data-fleet="' + id + '" inputmode="numeric"><button type="button" id="p-more-' + id + '" data-step="1" data-fleet="' + id + '" aria-label="En ' + M.MACHINES[id] + ' till">+</button></div>').join('')
+        + '<div class="modes" role="group" aria-label="Mängd per skörd"><button type="button" id="p-mode-percent" data-mode="percent" aria-pressed="' + (m.mode === 'percent') + '">Procent</button><button type="button" id="p-mode-count" data-mode="count" aria-pressed="' + (m.mode === 'count') + '">Fast antal</button></div>'
+        + (m.mode === 'percent'
+          ? '<label for="p-percent">Andel per skörd</label><div class="share"><input type="range" id="p-share" aria-label="Andel per skörd" min="0" max="100" step="1"><input id="p-percent" inputmode="numeric"><span>%</span></div>'
+          : '<label for="p-fixed">Antal per skörd</label><div class="step"><button type="button" id="p-fixed-less" data-fixed="-1" aria-label="En färre per skörd">−</button><input id="p-fixed" inputmode="numeric"><button type="button" id="p-fixed-more" data-fixed="1" aria-label="En till per skörd">+</button></div>')
+        + (current === 'cask' ? '<label for="p-cask">Lagra till</label><select id="p-cask">' + agedOptions.map(([v, l]) => '<option value="' + v + '"' + (state.processing.caskQuality === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' : '')
+        + '</div><p class="fine" id="p-out"></p>');
+  }
+
+  function syncProcess(e) {
+    const m = e.made, s = state.processing;
+    if (!$('own')) return;
+    const common = s.method === 'raw' ? 'sälj rått' : route(s.method) + ', ' + s.percent + ' %';
+    put($('own'), m.custom ? 'Eget val för ' + e.name + '. <button type="button" class="link" id="p-follow">Följ det gemensamma valet (' + common + ')</button>'
+      : 'Följer det gemensamma valet. Ändrar du här gäller det bara ' + e.name + '.');
+    const set = (id, v) => { const el = $(id); if (el && el !== document.activeElement) el.value = v; };
+    for (const id of P.MACHINES) set('p-n-' + id, s.machines[id]);
+    const share = P.share(m);
+    set('p-share', share.percent); set('p-percent', share.percent); set('p-fixed', m.count);
+    if ($('p-out')) {
+      $('p-out').textContent = m.mode === 'percent'
+        ? share.percent + ' % av ' + num(share.units) + ' i första skörden = ' + num(share.count) + '. Antalet räknas om för varje skörd.'
+        : 'Högst ' + num(m.count) + ' per skörd. I första skörden ' + num(share.count) + ' av ' + num(share.units) + ' (' + share.percent + ' %).';
+    }
+    const effects = M.machineEffects(e.crop, state);
+    for (const el of $('proc-in').querySelectorAll('[data-effect]')) {
+      const id = el.dataset.effect, gap = effects[id];
+      el.textContent = id === 'raw' ? 'utgångsläge' : gap == null ? 'saknas' : gap === 0 ? '±0 g' : signed(gap) + ' g';
+    }
+    const seen = P.choiceFor(e.name, P.preview(s, e.name, 'keg'));
+    $('effect-note').textContent = 'Skillnad ' + day(state.need) + ' med maskinerna du äger och ' + (seen.count != null ? num(seen.count) + ' per skörd' : seen.percent + ' % av skörden') + '. Maskinernas eget pris ingår inte.';
+  }
+
+  function tally(m) {
+    const t = m.totals, q = m.queue;
+    const rows = [['Skördat', num(t.units)], ['Förädlas', num(t.processed)], [m.product ? product(m) : 'Produkter', num(t.products)], ['Säljs rått', num(t.raw)]];
+    if (m.input > 1) rows.push(['Varav ofullständiga satser', num(t.incomplete)]);
+    const notes = [];
+    if (t.incomplete) notes.push(plural(t.incomplete, 'råvara räcker', 'råvaror räcker') + ' inte till en hel sats om ' + m.input + ' och säljs rått.');
+    if (t.batches) {
+      notes.push(q.queuedBatches
+        ? 'Kö: ' + num(q.queuedBatches) + ' av ' + plural(t.batches, 'sats', 'satser') + ' väntar på en ledig ' + M.MACHINES[m.method === 'cask' ? 'keg' : m.method] + (q.longestWait ? ', som längst ' + plural(q.longestWait, 'dag', 'dagar') : ', inom samma dag') + '. Sista satsen startar ' + day(q.lastStartDay) + '.' + (q.waitingAtEnd ? ' ' + plural(q.waitingAtEnd, 'sats står', 'satser står') + ' kvar i kön ' + day(state.need) + '.' : '')
+        : 'Ingen kö. Alla ' + plural(t.batches, 'sats', 'satser') + ' startar direkt efter skörd.');
+      if (q.queuedCaskBatches) notes.push('Kö till Cask: ' + num(q.queuedCaskBatches) + ' ' + m.product + ' väntar på en ledig Cask' + (q.longestCaskWait ? ', som längst ' + plural(q.longestCaskWait, 'dag', 'dagar') : '') + '.');
+    }
+    return '<dl class="tally">' + rows.map(([k, v]) => '<div><dt>' + k + '</dt><dd>' + v + '</dd></div>').join('') + '</dl>'
+      + (notes.length ? '<p class="fine queue">' + notes.join(' ') + '</p>' : '');
   }
 
   function processResult(e) {
-    const proc = state.processing[e.name];
-    if (!proc || !proc.percent) return M.machineChoices(e.crop, state).length ? '<p>Välj en maskin för att se när förädlingen går om rå försäljning.</p>' : '';
-    const fx = M.processingEffect(e.crop, state);
+    const m = e.made;
+    if (m.status === 'tooFew') return tally(m);
+    if (m.status !== 'processed') return fallback(m) ? '' : M.machineChoices(e.crop, state).length ? '<p>Välj en maskin för att se när förädlingen går om rå försäljning.</p>' : '';
+    const fx = M.processingEffect(e.crop, state, e.plan);
     const verdict = fx.atNeed > 0 ? '<b class="big">' + signed(fx.atNeed) + ' g</b> ' + day(state.need) + ' jämfört med att sälja rått.'
       : fx.atNeed < 0 ? '<b class="big">' + signed(fx.atNeed) + ' g</b> ' + day(state.need) + ' jämfört med att sälja rått.' : 'Ingen skillnad ' + day(state.need) + '.';
     const after = fx.ahead && fx.ahead > state.need ? 'Går om ' + day(fx.ahead) + ' och slutar på <b>' + signed(fx.atEnd) + ' g</b> ' + day(fx.end) + '.'
       : fx.atEnd <= 0 ? 'Går aldrig om. Skillnaden blir <b>' + signed(fx.atEnd) + ' g</b> när allt är sålt.'
       : 'Ligger före från ' + day(fx.ahead) + (fx.end > state.need ? ' och slutar på <b>' + signed(fx.atEnd) + ' g</b> när allt är sålt ' + day(fx.end) : '') + '.';
-    const W = 320, H = 92, top = Math.max(1, ...fx.a.map((p) => p.cash), ...fx.b.map((p) => p.cash));
+    const W = 320, H = 92, peak = (pts) => pts.reduce((v, p) => Math.max(v, p.cash), 1), top = Math.max(peak(fx.a), peak(fx.b));
     const from = state.sow, span = Math.max(1, fx.end - from);
     const X = (d) => (d - from) / span * W, Y = (v) => H - 4 - Math.max(0, v) / top * (H - 10);
-    const line = (pts) => pts.map((p, i) => (i ? 'H' + X(p.day).toFixed(1) + 'V' : 'M0 ') + Y(p.cash).toFixed(1)).join('');
+    const line = (pts) => pts.map((p, i) => i && p.cash === pts[i - 1].cash && i < pts.length - 1 ? '' : (i ? 'H' + X(p.day).toFixed(1) + 'V' : 'M0 ') + Y(p.cash).toFixed(1)).join('');
     const later = M.afterNeed(fx.made, state);
-    return '<p>' + verdict + ' ' + after + '</p>'
+    return tally(m) + '<p>' + verdict + ' ' + after + '</p>'
       + '<svg class="duel" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Kassan med rå försäljning mot förädling, ' + day(from) + ' till ' + day(fx.end) + '"><path class="now" d="M' + X(Math.min(state.need, fx.end)) + ' 0V' + H + '"/><path class="raw" d="' + line(fx.a) + '"/><path class="made" d="' + line(fx.b) + '"/></svg>'
-      + '<p class="duel-key"><span class="raw"><i></i>Rått</span><span class="made"><i></i>' + M.MACHINES[proc.machine] + '</span><span>till ' + day(fx.end) + '</span></p>'
+      + '<p class="duel-key"><span class="raw"><i></i>Rått</span><span class="made"><i></i>' + route(m.method) + '</span><span>till ' + day(fx.end) + '</span></p>'
       + (later ? '<p class="fine">' + later + '</p>' : '')
       + (state.qualityMode === 'manual' && state.quality > 0 && state.quality < 100 || state.qualityMode === 'auto' ? '<p class="fine">Maskinerna räknar på normal kvalitet, eftersom blandad kvalitet är en uppskattning.</p>' : '');
   }
@@ -493,7 +604,6 @@
     const e = selected(), first = leader();
     const slip = $('slip');
     if (!e) {
-      slip.dataset.crop = '';
       const priceless = model.unknown.length && M.fertilizerState(state, []).priceless;
       put(slip, '<div class="slip-none"><h2>' + (priceless ? 'Inget köpråd' : 'Köp inget i dag') + '</h2><p>' + (priceless ? 'Vinsten är okänd så länge gödslets pris saknas.' : 'Inga frön ger vinst mellan ' + day(state.sow) + ' och ' + day(state.need) + '.') + '</p></div>');
       return;
@@ -507,25 +617,28 @@
     const nowCost = state.capital == null || p.moneyLeft == null ? '' : ', ' + num(p.moneyLeft) + ' g kvar';
     const end = state.capital == null ? g(p.cash) + ' vinst' : g(p.periodEndBalance);
     put($('slip-bar'), G.crop(e.name) + '<span><b>' + title + '</b><span>' + num(p.initialCost) + ' g nu, ' + end + ' ' + day(state.need) + '</span></span>' + icon(DOWN));
-    put($('s-head'), '<h2>' + G.crop(e.name) + '<span>' + title + '</span></h2><p class="lede">' + lede(p) + '</p>'
+    put($('s-head'), '<h2>' + G.crop(e.name) + '<span>' + title + '</span></h2><p class="lede">' + lede(p) + '</p>' + howTag(e)
       + '<dl class="facts"><div><dt>Kostar nu</dt><dd>' + num(p.initialCost) + ' g<small>' + nowCost.replace(', ', '') + '</small></dd></div>'
       + '<div><dt>Insatsen tillbaka</dt><dd>' + (e.back ? day(e.back) : 'aldrig') + '<small>' + plural(e.work, 'arbetsdag', 'arbetsdagar') + ' till ' + day(state.need) + '</small></dd></div>'
       + '<div><dt>' + (state.capital == null ? 'Vinst ' : 'I kassan ') + day(state.need) + '</dt><dd class="hot">' + end.replace(' vinst', '') + '<small>' + (state.capital == null ? '' : signed(e.cash) + ' g') + '</small></dd></div></dl>'
       + (e !== first && first ? '<button type="button" class="back-best" id="back-best">Tillbaka till bästa valet, ' + first.name + '</button>' : ''));
     put($('p-plan'), '<section><h3>Vad bromsar?</h3>' + brake(e) + '</section><section><h3>Kan det vänta?</h3>' + waitBlock(e) + '</section>' + versus(e)
       + '<section><h3>Dag för dag</h3>' + (p.cashShortfall ? '<p class="warn">' + esc(p.cashShortfall) + '</p>' : '') + diary(p) + '</section>');
-    const proc = state.processing[e.name];
-    const key = [e.name, proc && proc.machine, state.cask, state.profession10, state.farming].join();
-    if (slip.dataset.crop !== key) { slip.dataset.crop = key; $('proc-in')._html = null; put($('proc-in'), processControls(e)); }
-    if ($('p-out') && proc) { $('p-out').textContent = proc.percent + ' %'; if (document.activeElement !== $('p-count')) $('p-count').value = proc.machines; }
-    machineEffects(e);
-    put($('proc-out'), processResult(e));
+    renderProcess(e);
     put($('fig'), figures(e));
     syncTabs();
     const compact = !wide.matches;
     slip.classList.toggle('open', compact && ui.sheet);
     $('slip-bar').setAttribute('aria-expanded', compact && ui.sheet);
     $('slip-body').inert = compact && !ui.sheet;
+  }
+
+  // Förädlingsfliken räknar flera extra planer och fylls först när den syns.
+  function renderProcess(e) {
+    if (ui.tab !== 'process' && !ultra.matches) return;
+    put($('proc-in'), processControls(e));
+    syncProcess(e);
+    put($('proc-out'), processResult(e));
   }
 
   function syncTabs() {
@@ -599,7 +712,7 @@
   }
 
   function render() {
-    renderAsk(); syncTerms(); renderAxis(); renderBand(); renderRows(); renderHandles(); renderSlip();
+    renderAsk(); syncTerms(); renderWorks(); $('chart').toggleAttribute('data-made', M.processingActive(state)); renderAxis(); renderBand(); renderRows(); renderHandles(); renderSlip();
   }
 
   let sayTimer;
@@ -701,6 +814,7 @@
     const id = e.target.id;
     if (id === 'more') { ui.all = !ui.all; renderRows(); }
     if (id === 'clear-query') { ui.query = $('query').value = ''; renderRows(); $('query').focus(); }
+    if (id === 'to-raw') setProcessing(P.choose(state.processing, 'raw'));
     if (id === 'to-greenhouse') update({location: 'greenhouse'});
     if (id === 'own-fertilizer') update({fertilizerOwned: true});
     if (id === 'to-first') update({need: +e.target.dataset.day});
@@ -773,10 +887,38 @@
   }
 
   const slip = $('slip');
-  function setProc(change) {
-    const name = ui.pick = selected().name;
-    const old = state.processing[name] || {machine: 'keg', machines: 5, percent: 100};
-    update({processing: {...state.processing, [name]: {...old, ...change}}});
+  $('works').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.method) setProcessing(P.choose(state.processing, b.dataset.method));
+    if (b.id === 'g-clear') { setProcessing(P.clearRows(state.processing)); $('g-' + state.processing.method).focus(); }
+  });
+  $('works').addEventListener('change', (e) => { if (e.target.id === 'g-age') setProcessing(P.setCaskQuality(state.processing, e.target.value)); });
+  $('works').addEventListener('input', (e) => {
+    const el = e.target;
+    if (el.tagName !== 'INPUT') return;
+    const max = el.dataset.fleet ? MAX_MACHINES : 100, n = wholeIn(el, max);
+    worksError = n === undefined ? 'Skriv ett heltal från 0 till ' + max + '.' : '';
+    n === undefined ? el.setAttribute('aria-invalid', 'true') : el.removeAttribute('aria-invalid');
+    if (n === undefined) return renderWorks();
+    if (el.dataset.fleet) setProcessing(P.setMachines(state.processing, el.dataset.fleet, n), 'key');
+    else if (n !== state.processing.percent) setProcessing(P.setPercent(state.processing, n), 'key');
+    else renderWorks();
+  });
+  $('works').addEventListener('focusin', (e) => { if (e.target.matches('input')) e.target.select(); });
+  $('works').addEventListener('focusout', (e) => {
+    if (!e.target.matches('input')) return;
+    e.target.removeAttribute('aria-invalid');
+    worksError = '';
+    e.target.value = e.target.dataset.fleet ? state.processing.machines[e.target.dataset.fleet] : state.processing.percent;
+    renderWorks();
+  });
+
+  function setProc(change, how) {
+    const e = selected(), m = e.made;
+    ui.pick = e.name;
+    const now = m.mode === 'count' ? {method: m.requested, count: m.count} : {method: m.requested, percent: m.percent};
+    update({processing: P.setRow(state.processing, e.name, {...now, ...change})}, how);
   }
   slip.addEventListener('click', (e) => {
     const b = e.target.closest('button, #wait i');
@@ -786,27 +928,43 @@
     if (b.id === 'vs-curve') toggleCompare(b.dataset.name);
     if (b.id === 'vs-pick') { const old = selected().name; ui.pick = b.dataset.name; if (ui.compare.includes(b.dataset.name)) ui.compare = ui.compare.map((n) => n === b.dataset.name ? old : n); render(); }
     if (b.matches('#wait i')) update({sow: +b.dataset.day});
-    if (b.getAttribute('role') === 'tab') { ui.tab = b.id.slice(2); syncTabs(); }
-    const proc = b.id === 'p-less' || b.id === 'p-more' ? state.processing[selected().name] : null;
-    if (proc) setProc({machines: Math.max(1, Math.min(500, proc.machines + (b.id === 'p-more' ? 1 : -1)))});
+    if (b.getAttribute('role') === 'tab') { ui.tab = b.id.slice(2); renderProcess(selected()); syncTabs(); }
+    const s = state.processing;
+    if (b.dataset.step) setProcessing(P.setMachines(s, b.dataset.fleet, Math.max(0, Math.min(MAX_MACHINES, s.machines[b.dataset.fleet] + +b.dataset.step))));
+    if (b.dataset.fixed) setProc({count: Math.max(0, Math.min(MAX_COUNT, selected().made.count + +b.dataset.fixed))});
+    if (b.dataset.mode && b.dataset.mode !== selected().made.mode) {
+      const share = P.share(selected().made);
+      setProc(b.dataset.mode === 'count' ? {count: share.count} : {count: null, percent: share.percent});
+    }
+    if (b.id === 'p-follow') { ui.pick = selected().name; setProcessing(P.clearRow(s, ui.pick)); }
   });
   slip.addEventListener('keydown', (e) => {
     if (e.target.getAttribute('role') !== 'tab') return;
     const ids = ['plan', 'process', 'figures'], move = {ArrowRight: 1, ArrowLeft: -1}[e.key];
     if (!move) return;
     ui.tab = ids[(ids.indexOf(ui.tab) + move + 3) % 3];
-    syncTabs(); $('t-' + ui.tab).focus();
+    renderProcess(selected()); syncTabs(); $('t-' + ui.tab).focus();
   });
   slip.addEventListener('input', (e) => {
     const el = e.target;
     if (el.name === 'machine') {
-      const name = ui.pick = selected().name;
-      if (el.value) setProc({machine: el.value, percent: (state.processing[name] || {}).percent || 100});
-      else { const next = {...state.processing}; delete next[name]; update({processing: next}); }
+      ui.pick = selected().name;
+      update({processing: P.preview(state.processing, ui.pick, el.value)});
     }
     if (el.id === 'p-share') setProc({percent: +el.value});
-    if (el.id === 'p-count') { const n = +el.value; if (Number.isInteger(n) && n >= 1 && n <= 500) setProc({machines: n}); }
-    if (el.id === 'p-cask') update({cask: el.value});
+    if (el.id === 'p-cask') setProcessing(P.setCaskQuality(state.processing, el.value));
+    if (!el.matches('input[inputmode]')) return;
+    const n = wholeIn(el, el.dataset.fleet ? MAX_MACHINES : el.id === 'p-fixed' ? MAX_COUNT : 100);
+    n === undefined ? el.setAttribute('aria-invalid', 'true') : el.removeAttribute('aria-invalid');
+    if (n === undefined) return;
+    if (el.dataset.fleet) setProcessing(P.setMachines(state.processing, el.dataset.fleet, n), 'key');
+    if (el.id === 'p-fixed') setProc({count: n}, 'key');
+    if (el.id === 'p-percent') setProc({percent: n}, 'key');
+  });
+  slip.addEventListener('focusout', (e) => {
+    if (!e.target.matches('#proc-in input[inputmode]')) return;
+    e.target.removeAttribute('aria-invalid');
+    setTimeout(() => { if (selected() && $('proc-in')) syncProcess(selected()); });
   });
 
   document.addEventListener('keydown', (e) => {
@@ -827,6 +985,7 @@
   };
 
   buildTerms();
+  buildWorks();
   update(state, 'key');
   let frame;
   new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { if (!$('grow').hidden) render(); }); }).observe($('chart'));

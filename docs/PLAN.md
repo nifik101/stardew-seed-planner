@@ -1,6 +1,20 @@
 # Projektplan
 
-**Aktuellt** · Fas 1–4 är genomförda. C2 (Såfönstret, PR #7) är vald funktionsbas och arbetsordningen i [ärende 9](https://github.com/nifik101/stardew-seed-planner/issues/9) gäller. Maskintid och kalkylfel i #9 är rättade. Nästa steg är [#10](https://github.com/nifik101/stardew-seed-planner/issues/10) och sedan [#11](https://github.com/nifik101/stardew-seed-planner/issues/11), följt av Jonas praktiska test. Kontrollfall: 15 Potato, 5 000 g, vår dag 1, 100 % förädling, en Preserves Jar och direktbetalning ger −1 320 g under våren och 9 600 g i slutvinst.
+**Aktuellt** · Fas 1–4 är genomförda. C2 (Såfönstret, PR #7) är vald funktionsbas och arbetsordningen i [ärende 9](https://github.com/nifik101/stardew-seed-planner/issues/9) gäller. Maskintid och kalkylfel i #9 är rättade. Gemensamt förädlingsval i [#10](https://github.com/nifik101/stardew-seed-planner/issues/10) är genomfört. Nästa steg är [#11](https://github.com/nifik101/stardew-seed-planner/issues/11), följt av Jonas praktiska test. Kontrollfall: 15 Potato, 5 000 g, vår dag 1, 100 % förädling, en Preserves Jar och direktbetalning ger −1 320 g under våren och 9 600 g i slutvinst.
+
+## Gemensamt förädlingsval · ärende 10
+
+Byggt på `main` 36e896a, där PR #13 och PR #7 är sammanslagna. Integrationskontrollen före ändringen gav 207 godkända tester, och C2 visade motorns belopp.
+
+- Ovanför jämförelsen i C2 väljs sälj rått, Preserves Jar, Keg, Dehydrator eller Keg → Cask för alla grödor. Rader, rankning, kurva, band, köplapp och detalj räknas om direkt. Varje rad visar produkt och faktisk metod.
+- Saknas recept säljs grödan rå och raden märks. Varken `web/ledger.js` eller `web/app.js` byter längre maskin.
+- Varje maskintyp har ett eget antal. Noll ger ingen kapacitet och grödan säljs rå med en märkning. Startvärdet är 5 av varje, samma som C2 använde tidigare.
+- Keg och Cask har separata köer. Keg blir ledig när drycken hämtas, och drycken väntar om alla Cask är upptagna. 3 Melon med 1 Keg och 3 Cask blir klara dag 47, 53 och 60. Med 3 Keg och 1 Cask blir de klara dag 47, 75 och 103.
+- Den gemensamma andelen gäller varje faktisk skörd: 25 % av 20 Potato är 5 och av 100 är 25. Detaljen har procent eller fast antal per gröda. Ett nytt gemensamt val av metod eller andel ersätter alla radval. Ändrat maskinantal och ändrad lagringskvalitet behåller dem.
+- Detaljen redovisar förädlat, rått, ofullständiga satser och kö. Maskintiden visas per sats, till exempel 2,5 dagar för Preserves Jar. Datum efter ett årsskifte visar året.
+- Besluten ligger i `web/processing.js`, utan DOM, och anropar `Ledger.planScenario`. Bandet per slutdag läses ur en plan per gröda.
+- **Status 2026-12-30** · `node --test tests/issue10.test.js`: 23 tester, 0 fel. Hela sviten `node --test`: 235 tester, 0 fel. I Chrome på desktop stämde rader, köplapp, kurva och siffror med motorn. Sites är oförändrad.
+- **Kvar** · Valen sparas inte vid omladdning. Mycket stora fält och långa växthusperioder med förädling av alla grödor tar omkring en sekund att räkna om. Den äldre vyn i `web/` har ett gemensamt antal för Keg och Cask och sparar fortfarande andelen som fast antal. Oasis och Traveling Cart väntar.
 
 ## Maskintid och kalkylfel · ärende 9
 
@@ -13,7 +27,7 @@ Reproducerat via `Ledger.planScenario` mot `main` a2482f5.
 - 1 Unmilled Rice i Keg ger 1 Juice på 6 000 minuter för 67 g, 93 g med Artisan (tidigare 2 Vinegar för 200 g).
 - `unfinishedProcessed` räknar råvaror även för recept som tar fem, alltså Dehydrator och Coffee.
 - **Status 2026-12-30** · `node --test tests/issue9.test.js`: 24 tester, 0 fel. Hela sviten `node --test`: 203 tester, 0 fel. Sites är oförändrad.
-- **Kvar** · Cask-kedjan delar en maskinplats för Keg och Cask (#10). `web/app.js` byter tyst maskin när recept saknas (#10). Oasis och Traveling Cart väntar.
+- **Kvar** · Cask-kedjan och det tysta maskinbytet är rättade i ärende 10. Oasis och Traveling Cart väntar.
 
 ## Tillgänglighet för gödsel och år 2-frön
 
@@ -74,7 +88,7 @@ Ordningen och beräkningsprinciperna nedan är initiala tekniska förslag. Budge
 - Synkronisera slider 0–100 % och heltalsfält per skörd. Visa faktiskt antal, resterande råvaror och avrundning. Ta hänsyn till kvalitet, receptstorlek, antal maskiner, arbetstid i spelet och kö. Ange hur ofullständiga satser hanteras.
 - Egen kalender för start, färdig produkt, hämtning och betalning. Visa fördröjd likviditet, merintäkt, extra nettovinst och vinst per maskindag. Låt intäkter påverka framtida köp först när de är tillgängliga. Visa jämförelse med och utan återinvestering när nästa skörd påverkas. Kontrollera T7–T8.
 - **Status 2026-12-29** · Genomförd och integrerad med fas 3. Förädlingen ligger i `web/artisan.js`, skild från DOM och utan egen saldomotor. Ledger tar emot förädlingshändelser och är den enda kassan. En delad maskinkö gäller hela scenariot. T7: 20 potatisar, 25/40/60 % och antal 5/8/12 ger 5/8/12 förädlade och 15/12/8 råa; 0 % är råscenariot; 100 % ger ingen direkt råintäkt. T8: färdigt efter 2, 4, 6 dygn i grupper 2, 2, 1; dag 4 återstår 1; merintäkt 600 g. Varje skördad enhet redovisas en gång, rå eller förädlad. Förädlingsintäkt finansierar nya köp först när betalningen är mottagen, samma regler som direktförsäljning och leveranslåda. Tabell, kort, graf och kalender läser samma händelser. Potato, vår dag 1, 15 plantor, 100 % förädling, en Preserves Jar: 60 skördade, 8 produkter betalda senast dag 28, 1 680 g inom perioden, 52 ofärdiga (rättat i ärende 9). `node --test tests/artisan.test.js`: 20 tester, 0 fel. `node --test tests/integrate.test.js`: 6 tester, 0 fel. `node --test tests/review-fixes.test.js`: 23 tester, 0 fel. Hela sviten `node --test`: 110 tester, 0 fel. Sites är oförändrad.
-- **Kvar efter fas 4** · Maskintider räknas från inläggning 06:00. Omladdning antas ske direkt när spelaren är vaken. Blandad och automatisk kvalitet förädlas som normala fysiska enheter. Cask-kedjan använder samma maskinantal för vin och lagring. Maskinkostnad och Juice som inte kan tappas är avgränsade.
+- **Kvar efter fas 4** · Maskintider räknas från inläggning 06:00. Omladdning antas ske direkt när spelaren är vaken. Blandad och automatisk kvalitet förädlas som normala fysiska enheter. Cask-kedjan har separata köer för Keg och Cask sedan ärende 10. Maskinkostnad och Juice som inte kan tappas är avgränsade.
 
 ## 5. Design och användarupplevelse
 

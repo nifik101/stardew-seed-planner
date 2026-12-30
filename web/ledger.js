@@ -117,13 +117,40 @@
     return cash;
   }
 
+  // Cash for every end day from one plan that runs to the last of them. A shorter horizon drops
+  // plantings whose first harvest is too late, and the payments of later harvests come after it.
+  function cashByEndDay(plan, from, to) {
+    const firstHarvest = new Map();
+    const delta = new Map();
+    let unknownFrom = Infinity;
+    for (const event of plan.events) {
+      if (event.eventType === 'harvest' && !firstHarvest.has(event.batch)) firstHarvest.set(event.batch, event.day);
+    }
+    for (const event of plan.events) {
+      const out = CASH_OUT.has(event.eventType);
+      if (!out && !CASH_IN.has(event.eventType)) continue;
+      const day = out ? Math.max(event.day, firstHarvest.get(event.batch) || event.day) : event.day;
+      if (event.amount == null) unknownFrom = Math.min(unknownFrom, day);
+      else delta.set(day, (delta.get(day) || 0) + cashDelta(event));
+    }
+    const start = plan.harvests ? plan.calendarDays[0] : Infinity;
+    let cash = 0;
+    for (const [day, value] of delta) if (day < from) cash += value;
+    const out = [];
+    for (let day = from; day <= to; day++) {
+      cash += delta.get(day) || 0;
+      out.push({day, cash: day < start || day >= unknownFrom ? null : cash});
+    }
+    return out;
+  }
+
   function workFromEvents(events) {
     const workDays = new Set();
     let actionCount = 0;
     let plants = 0;
     for (const event of events) {
       if (event.eventType === 'plant' || event.eventType === 'harvest' || event.eventType === 'replant'
-        || event.eventType === 'processStart' || event.eventType === 'pickup') {
+        || event.eventType === 'processStart' || event.eventType === 'caskStart' || event.eventType === 'pickup') {
         workDays.add(event.day);
         actionCount += 1;
       }
@@ -217,7 +244,12 @@
       : Math.max(0, Math.floor(Number(opts.processCount) || 0));
     const processPercent = opts.processPercent == null ? 0 : Number(opts.processPercent) || 0;
     const artisanMachine = opts.artisanMachine || 'preservesJar';
-    const artisanMachines = Math.max(1, Math.floor(Number(opts.artisanMachines) || 1));
+    const artisanMachines = Artisan ? Artisan.machineCountOf(opts.artisanMachines) : 0;
+    const artisanKegs = Artisan ? Artisan.machineCountOf(opts.artisanKegs, artisanMachines) : 0;
+    const caskQuality = opts.artisanCask || opts.caskQuality || 'gold';
+    const recipe = Artisan && (processCount > 0 || (processCount == null && processPercent > 0))
+      ? Artisan.recipeFor(crop.name, artisanMachine, {...opts, caskQuality}) : null;
+    const canProcess = !!recipe && artisanMachines > 0 && (artisanMachine !== 'cask' || artisanKegs > 0);
     const qualityMode = opts.qualityMode || 'manual';
     const unlimited = opts.capital == null;
     const startingCapital = unlimited ? null : Number(opts.capital);
@@ -263,8 +295,14 @@
     const plantDayList = [];
     const harvestDayList = [];
     const pendingPayments = [];
-    const pendingArtisan = [];
-    const machinePool = Artisan ? Artisan.createMachinePool(artisanMachines) : null;
+    const pendingArtisan = new Map();
+    const machinePool = canProcess ? Artisan.createMachinePool(artisanMachines, artisanKegs) : null;
+    const processing = {
+      machine: canProcess ? artisanMachine : null, harvests: [], batches: 0,
+      queuedBatches: 0, longestWait: 0, waitingAtEnd: 0, lastStartDay: null,
+      queuedCaskBatches: 0, longestCaskWait: 0
+    };
+    const byOrder = (a, b) => a._order - b._order;
     let assignedProcessed = 0;
     let machineDays = 0;
 
@@ -293,9 +331,10 @@
     }
 
     function flushArtisan(day) {
-      pendingArtisan.sort((a, b) => a.day - b.day || a._order - b._order);
-      while (pendingArtisan.length && pendingArtisan[0].day === day) {
-        const event = pendingArtisan.shift();
+      const due = pendingArtisan.get(day);
+      if (!due) return;
+      pendingArtisan.delete(day);
+      for (const event of due.sort(byOrder)) {
         delete event._order;
         events.push(event);
         if (event.eventType === 'payment' && !unlimited && event.amount != null) cash += event.amount;
@@ -303,14 +342,14 @@
     }
 
     function processHarvest(day, harvest, qty, saleEach) {
-      if (!Artisan || qty <= 0) return false;
+      if (!canProcess || qty <= 0) return false;
       const requested = processCount != null
         ? Math.min(qty, processCount)
         : Artisan.countFromPercent(qty, processPercent);
-      if (requested <= 0) return false;
-      const machines = Artisan.machinesFor(crop.name);
-      if (!machines.length) return false;
-      const machine = machines.includes(artisanMachine) ? artisanMachine : machines[0];
+      const processed = Math.floor(requested / recipe.inputCount) * recipe.inputCount;
+      processing.harvests.push({day, units: qty, requested, processed, incomplete: requested - processed, raw: qty - processed});
+      if (processed <= 0) return false;
+      const machine = artisanMachine;
       const quality = qualityMode === 'manual' && Number(opts.quality) === 100 && crop.goldGame != null
         ? 'gold'
         : 'normal';
@@ -330,12 +369,21 @@
         profession10: opts.profession10,
         farming: opts.farming,
         fertilizer: opts.fertilizer,
-        caskQuality: opts.artisanCask || opts.caskQuality || 'gold',
+        caskQuality,
         rawPrice
       });
       if (!result.processedUnits) return false;
       assignedProcessed += result.processedUnits;
       machineDays += result.machineDays;
+      for (const job of result.schedule) {
+        processing.batches += 1;
+        if (job.waited) processing.queuedBatches += 1;
+        processing.longestWait = Math.max(processing.longestWait, job.waitDays);
+        if (job.start > periodEnd) processing.waitingAtEnd += 1;
+        processing.lastStartDay = Math.max(processing.lastStartDay || 0, job.start);
+        if (job.caskWaited) processing.queuedCaskBatches += 1;
+        processing.longestCaskWait = Math.max(processing.longestCaskWait, job.caskWaitDays);
+      }
       const idMap = {};
       result.events.forEach((src, index) => {
         seq += 1;
@@ -373,7 +421,8 @@
           dependencies: deps
         });
         event._order = index;
-        pendingArtisan.push(event);
+        const due = pendingArtisan.get(eventDay);
+        if (due) due.push(event); else pendingArtisan.set(eventDay, [event]);
       });
       return true;
     }
@@ -559,7 +608,7 @@
 
     let day = startDay;
     let guard = 0;
-    while ((day <= loopEnd || pendingPayments.length || pendingArtisan.length) && guard < MAX_PERIOD_DAYS) {
+    while ((day <= loopEnd || pendingPayments.length || pendingArtisan.size) && guard < MAX_PERIOD_DAYS) {
       guard += 1;
       collectDuePayments(day);
       flushArtisan(day);
@@ -574,15 +623,12 @@
       const payment = pendingPayments.shift();
       pay(payment.day, payment);
     }
-    pendingArtisan.sort((a, b) => a.day - b.day || a._order - b._order);
-    while (pendingArtisan.length) {
-      const event = pendingArtisan.shift();
-      delete event._order;
-      events.push(event);
-      if (event.eventType === 'payment' && !unlimited && event.amount != null) cash += event.amount;
-    }
+    for (const later of [...pendingArtisan.keys()].sort((a, b) => a - b)) flushArtisan(later);
 
-    if (period === 'first' && harvestDayList.length && !opts.horizonDays) periodEnd = harvestDayList[0];
+    if (period === 'first' && harvestDayList.length && !opts.horizonDays) {
+      periodEnd = harvestDayList[0];
+      processing.waitingAtEnd = events.filter((e) => e.eventType === 'processStart' && e.day > periodEnd).length;
+    }
     const totals = summarize(events, startingCapital, periodEnd);
     const views = viewsFromEvents(events, startingCapital == null ? 0 : startingCapital, periodEnd);
     const work = workFromEvents(events);
@@ -668,12 +714,12 @@
       paybackDay, workDays: work.workDays, actionCount: work.actionCount,
       cashShortfall, series: views.graph, calendar: views.calendar, views,
       plantDays: plantDayList, normalUnits: units, goldUnits: 0,
-      unfinishedProcessed, assignedProcessed, machineDays
+      unfinishedProcessed, assignedProcessed, machineDays, processing
     };
   }
 
   return {
-    makeEvent, summarize, applyEvents, balanceOnDay, viewsFromEvents,
+    makeEvent, summarize, applyEvents, balanceOnDay, cashByEndDay, viewsFromEvents,
     calendarFromEvents, workFromEvents, planScenario, cashDelta, extraProfit, fertilizerNote
   };
 });

@@ -1,6 +1,6 @@
 # Acceptansfall
 
-T1–T4 körs med `node --test tests/economy.test.js`. T5–T6 körs med `node --test tests/ledger.test.js`. T7–T8 körs med `node --test tests/artisan.test.js`. Integration av förädling mot ledger körs med `node --test tests/integrate.test.js`. Granskningsrättelser för maskinkö, gratis lager och jordgubbar körs med `node --test tests/review-fixes.test.js`. Säsongsgräns med och utan 56 dagars horisont körs med `node --test tests/season-boundary.test.js`. Gödsel- och årsspärrar körs med `node --test tests/availability.test.js`. Maskintid och kalkylfel i ärende 9 körs med `node --test tests/issue9.test.js`. Hela sviten: `node --test`. Använd normal kvalitet, inga bonusar och inga extra produkter om inget annat anges.
+T1–T4 körs med `node --test tests/economy.test.js`. T5–T6 körs med `node --test tests/ledger.test.js`. T7–T8 körs med `node --test tests/artisan.test.js`. Integration av förädling mot ledger körs med `node --test tests/integrate.test.js`. Granskningsrättelser för maskinkö, gratis lager och jordgubbar körs med `node --test tests/review-fixes.test.js`. Säsongsgräns med och utan 56 dagars horisont körs med `node --test tests/season-boundary.test.js`. Gödsel- och årsspärrar körs med `node --test tests/availability.test.js`. Maskintid och kalkylfel i ärende 9 körs med `node --test tests/issue9.test.js`. Gemensamt förädlingsval i ärende 10 körs med `node --test tests/issue10.test.js`. Hela sviten: `node --test`. Använd normal kvalitet, inga bonusar och inga extra produkter om inget annat anges.
 
 | ID | Indata | Förväntat |
 |---|---|---|
@@ -44,5 +44,11 @@ T1–T4 körs med `node --test tests/economy.test.js`. T5–T6 körs med `node -
 | M6 | Horisont 400 respektive 401 dagar | 400 räknas klart. 401 avvisas med förklaring. |
 | M7 | 1 Unmilled Rice år 2, skörd dag 9, en Keg | 1 Juice dag 13 för 67 g, 93 g med Artisan. |
 | M8 | 5 Starfruit, sommar dag 1, 10 000 g, en Dehydrator | 5 ofärdiga råvaror dag 14, 0 dag 15 och netto 3 650 g. |
+| G1 | 10 Potato med 0 Preserves Jar, eller med Dehydrator | Säljs rått för 800 g. Ingen annan maskin används. |
+| G2 | 3 Melon, lagring till guld, 1 Keg och 3 Cask respektive 3 Keg och 1 Cask | Klara dag 47, 53, 60 respektive 47, 75, 103. Utan Keg eller utan Cask säljs de råa. |
+| G3 | Gemensamt val Keg för Melon, Radish, Wheat, Hops och Poppy | Wine, Juice, Beer, Pale Ale och rå Poppy. |
+| G4 | 25 % Potato med 1 000 g och 5 000 g | 5 av 20 och 25 av 100 förädlas. |
+| G5 | Egna radval följt av nytt gemensamt val | Alla rader följer det nya valet. |
+| G6 | 17 Melon, en Dehydrator | 15 förädlas i 3 satser, 2 säljs råa. Två satser köar, som längst 2 dagar. |
 
 Kontrollera även att varje skördad enhet redovisas exakt en gång, att kassan aldrig finansierar köp med framtida intäkter och att slutsaldo = startkapital + inbetalningar − utbetalningar. Sannolikhetsvägda enheter får inte planteras eller bearbetas som fysiska bråkdelar.
