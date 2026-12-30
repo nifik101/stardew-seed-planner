@@ -144,6 +144,61 @@
     return out;
   }
 
+  // Tells which end days need their own plan because a shorter plan is not the beginning of the
+  // plan that ends on `to`. That happens when waiting for growth fertilizer that goes on sale on
+  // spring day 15 ripens sooner than sowing now, or when a replanted crop ripens sooner than the
+  // standing one regrows.
+  function ownPlanDays(crop, opts, to) {
+    const fastest = Economy.boostedGrowthDays(crop, opts);
+    if (crop.regrow && fastest < crop.regrow) return () => true;
+    const def = Economy.fertilizerDefs[opts.fertilizer || 'none'];
+    if (!def || def.kind !== 'speed') return () => false;
+    const group = opts.group && opts.group !== 'all' ? opts.group : crop.seasons[0];
+    const now = Economy.fertilizerOffer({...opts, group, day: opts.day == null ? 1 : opts.day});
+    if (now.available || !Economy.fertilizerOffer({...opts, group, day: 15}).available) return () => false;
+    const first = 15 + fastest, last = 14 + Economy.boostedGrowthDays(crop, {...opts, fertilizer: 'none'}) - 1;
+    const waits = (day) => day >= first && day <= last;
+    return waits(to) ? () => true : waits;
+  }
+
+  function cashSeries(crop, opts, from, to) {
+    const start = opts.day == null ? 1 : opts.day;
+    const at = (end) => planScenario(crop, {...opts, horizonDays: end - start + 1, compact: true});
+    const own = ownPlanDays(crop, opts, to);
+    const series = own(to) ? [] : cashByEndDay(at(to), from, to);
+    for (let day = from; day <= to; day++) {
+      if (!own(day)) continue;
+      const p = at(day);
+      series[day - from] = {day, cash: p.harvests ? p.cash : null};
+    }
+    return series;
+  }
+
+  // Scores of one traced plan for every end day up to its own, except on ownPlanDays.
+  function scoresByEndDay(plan, from, to) {
+    const out = [];
+    const cuts = plan.trace.harvests, spends = plan.trace.spends;
+    const paid = [];
+    let h = 0, k = 0, cost = 0, revenue = 0, within = 0, last = null;
+    for (let day = from; day <= to; day++) {
+      while (k < spends.length && spends[k].from <= day) cost += spends[k++].amount;
+      while (h < cuts.length && cuts[h].day <= day) {
+        const cut = cuts[h++];
+        revenue += cut.total;
+        if (cut.last > (last || 0)) last = cut.last;
+        for (const [payDay, amount] of cut.pays) {
+          if (payDay <= day) within += amount; else paid[payDay] = (paid[payDay] || 0) + amount;
+        }
+      }
+      within += paid[day] || 0;
+      if (!h) { out.push(null); continue; }
+      const profit = revenue - cost;
+      out.push({day, cash: within - cost, projectedProfit: profit, roi: cost > 0 ? profit / cost * 100 : null,
+        cost, completionDay: last, harvestCount: h});
+    }
+    return out;
+  }
+
   function workFromEvents(events) {
     const workDays = new Set();
     let actionCount = 0;
@@ -152,7 +207,7 @@
       if (event.eventType === 'plant' || event.eventType === 'harvest' || event.eventType === 'replant'
         || event.eventType === 'processStart' || event.eventType === 'caskStart' || event.eventType === 'pickup') {
         workDays.add(event.day);
-        actionCount += 1;
+        actionCount += event.count || 1;
       }
       if (event.eventType === 'plant' || event.eventType === 'replant') plants += 1;
     }
@@ -292,11 +347,24 @@
     let firstCycleCost = 0;
     let cashShortfall = null;
     let skipReason = null;
+    const limits = {capital: false, shortDay: null, seeds: false, stoppedOn: null, stopReason: null};
     const plantDayList = [];
     const harvestDayList = [];
     const pendingPayments = [];
     const pendingArtisan = new Map();
-    const machinePool = canProcess ? Artisan.createMachinePool(artisanMachines, artisanKegs) : null;
+    // Compact plans merge each day's machine steps into one event per type and skip the views.
+    const compact = !!opts.compact;
+    const machinePool = canProcess && !compact ? Artisan.createMachinePool(artisanMachines, artisanKegs) : null;
+    const scheduler = canProcess && compact ? Artisan.createScheduler(recipe, artisanMachines, artisanKegs, artisanSale) : null;
+    const merged = new Map();
+    const trace = compact && opts.trace ? {harvests: [], spends: []} : null;
+    let cut = null, owed = 0;
+    const earn = (day, amount) => {
+      cut.total += amount;
+      if (day > cut.last) cut.last = day;
+      const prev = cut.pays[cut.pays.length - 1];
+      if (prev && prev[0] === day) prev[1] += amount; else cut.pays.push([day, amount]);
+    };
     const processing = {
       machine: canProcess ? artisanMachine : null, harvests: [], batches: 0,
       queuedBatches: 0, longestWait: 0, waitingAtEnd: 0, lastStartDay: null,
@@ -330,7 +398,53 @@
       }
     }
 
+    function mergedOn(day) {
+      let slot = merged.get(day);
+      if (!slot) { slot = {start: 0, cask: 0, finish: 0, pay: 0, raw: null}; merged.set(day, slot); }
+      return slot;
+    }
+
+    function flushMerged(day) {
+      const slot = merged.get(day);
+      if (!slot) return;
+      merged.delete(day);
+      const put = (eventType, count, quantity, extra) => {
+        const event = {id: null, day, eventType, crop: crop.name, product: recipe.product, quantity, quality: null,
+          amount: 0, batch: null, source: null, destination: null, dependencies: null, count, ...extra};
+        events.push(event);
+        return event;
+      };
+      if (slot.raw) for (const e of slot.raw) { events.push(e); if (e.eventType === 'payment' && !unlimited) cash += e.amount; }
+      if (slot.start) put('processStart', slot.start, slot.start * recipe.inputCount, {source: 'harvest', destination: recipe.machine === 'cask' ? 'keg' : recipe.machine});
+      if (slot.cask) put('caskStart', slot.cask, slot.cask * recipe.outputCount, {source: 'keg', destination: 'cask'});
+      if (slot.finish) {
+        put('processFinish', slot.finish, slot.finish * recipe.outputCount, {source: recipe.machine, destination: recipe.machine});
+        put('pickup', slot.finish, slot.finish * recipe.outputCount, {source: recipe.machine, destination: 'inventory', quality: recipe.caskQuality || 'normal'});
+      }
+      if (slot.pay) {
+        const amount = slot.pay * recipe.outputCount * recipe.sellPrice;
+        put('payment', slot.pay, slot.pay * recipe.outputCount, {amount, destination: 'wallet'});
+        if (!unlimited) cash += amount;
+      }
+    }
+
+    function visit(start, finish, pay, waitDays, waited, caskDay, caskWaitDays, caskWaited) {
+      processing.batches += 1;
+      if (waited) processing.queuedBatches += 1;
+      if (waitDays > processing.longestWait) processing.longestWait = waitDays;
+      if (start > periodEnd) processing.waitingAtEnd += 1;
+      if (!(processing.lastStartDay >= start)) processing.lastStartDay = start;
+      if (caskWaited) processing.queuedCaskBatches += 1;
+      if (caskWaitDays > processing.longestCaskWait) processing.longestCaskWait = caskWaitDays;
+      mergedOn(start).start += 1;
+      if (recipe.machine === 'cask') mergedOn(caskDay).cask += 1;
+      mergedOn(finish).finish += 1;
+      mergedOn(pay).pay += 1;
+      if (trace) earn(pay, recipe.outputCount * recipe.sellPrice);
+    }
+
     function flushArtisan(day) {
+      if (compact) return flushMerged(day);
       const due = pendingArtisan.get(day);
       if (!due) return;
       pendingArtisan.delete(day);
@@ -350,6 +464,23 @@
       processing.harvests.push({day, units: qty, requested, processed, incomplete: requested - processed, raw: qty - processed});
       if (processed <= 0) return false;
       const machine = artisanMachine;
+      if (compact) {
+        const batches = processed / recipe.inputCount;
+        const rawUnits = qty - processed;
+        if (rawUnits > 0) {
+          const amount = rawUnits * (crop.yieldCount ? saleEach / crop.yieldCount : saleEach);
+          const ship = sellMethod === 'shipping';
+          const base = {id: null, crop: crop.name, product: crop.name, quantity: rawUnits, quality: null, amount, batch: harvest.batch, dependencies: null};
+          if (trace) earn(ship ? day + 1 : day, amount);
+          const sell = mergedOn(day), paid = mergedOn(ship ? day + 1 : day);
+          (sell.raw || (sell.raw = [])).push({...base, day, eventType: ship ? 'ship' : 'sell', source: 'inventory', destination: ship ? 'shipping-bin' : 'merchant'});
+          (paid.raw || (paid.raw = [])).push({...base, day: ship ? day + 1 : day, eventType: 'payment', source: ship ? 'shipping-bin' : 'merchant', destination: 'wallet'});
+        }
+        assignedProcessed += processed;
+        machineDays += scheduler.machineDays(batches);
+        scheduler.run(day, batches, visit);
+        return true;
+      }
       const quality = qualityMode === 'manual' && Number(opts.quality) === 100 && crop.goldGame != null
         ? 'gold'
         : 'normal';
@@ -456,6 +587,13 @@
       let paidNow = cycle.paidNow;
       let giftUsed = cycle.giftUsed;
 
+      const wanted = opts.maxTiles != null ? Math.min(desired, opts.maxTiles) : desired;
+      const capped = remainingGift > 0 && paidPrice == null ? Math.min(wanted, remainingGift) : wanted;
+      if (capped < wanted && plantedNow > 0) limits.seeds = true;
+      if (!unlimited && plantedNow < capped && (plantedNow > 0 || !cycle.reason)) {
+        limits.capital = true;
+        if (limits.shortDay == null) limits.shortDay = day;
+      }
       if (plantedNow <= 0) {
         if (!unlimited && plantedOnce) {
           cashShortfall = reinvest
@@ -480,6 +618,7 @@
         return false;
       }
       remainingGift -= giftUsed;
+      if (trace) owed = knownCost || 0;
 
       batch += 1;
       const batchId = 'batch-' + batch;
@@ -552,6 +691,11 @@
       });
       lastHarvestId = harvest.id;
       harvestDayList.push(day);
+      if (trace) {
+        cut = {day, units: qty, total: 0, last: 0, pays: []};
+        trace.harvests.push(cut);
+        if (owed) { trace.spends.push({from: day, amount: owed}); owed = 0; }
+      }
       const saleEach = Economy.unitRevenue(crop, {...opts, quality: opts.quality == null ? 0 : opts.quality, qualityMode}, plantedFertLevel, crop.yieldCount);
       if (processHarvest(day, harvest, qty, saleEach)) {
         nextHarvests = nextHarvests.filter((d) => d !== day);
@@ -571,6 +715,7 @@
         dependencies: [harvest.id]
       });
       const payDay = sellMethod === 'shipping' ? day + 1 : day;
+      if (trace) earn(payDay, saleAmount);
       const payment = {
         day: payDay, product: crop.name, quantity: qty,
         quality: sale.quality, amount: saleAmount, batch: sale.batch,
@@ -608,7 +753,7 @@
 
     let day = startDay;
     let guard = 0;
-    while ((day <= loopEnd || pendingPayments.length || pendingArtisan.size) && guard < MAX_PERIOD_DAYS) {
+    while ((day <= loopEnd || pendingPayments.length || pendingArtisan.size || merged.size) && guard < MAX_PERIOD_DAYS) {
       guard += 1;
       collectDuePayments(day);
       flushArtisan(day);
@@ -623,14 +768,24 @@
       const payment = pendingPayments.shift();
       pay(payment.day, payment);
     }
-    for (const later of [...pendingArtisan.keys()].sort((a, b) => a - b)) flushArtisan(later);
+    if (plantedOnce) {
+      const lastHarvest = harvestDayList[harvestDayList.length - 1];
+      if (period === 'first') limits.stopReason = 'once';
+      else if (occupied) limits.stopReason = 'time';
+      else if (!canPlantOn(lastHarvest)) limits.stopReason = 'time';
+      else if (!Economy.canAcquireSeeds(crop, {...opts, day: lastHarvest, group}, remainingGift).ok) limits.stopReason = 'seeds';
+      else limits.stopReason = 'capital';
+      limits.stoppedOn = lastHarvest;
+      limits.seasonEnd = location === 'farm' && lastGrow < periodEnd;
+    }
+    for (const later of [...pendingArtisan.keys(), ...merged.keys()].sort((a, b) => a - b)) flushArtisan(later);
 
     if (period === 'first' && harvestDayList.length && !opts.horizonDays) {
       periodEnd = harvestDayList[0];
-      processing.waitingAtEnd = events.filter((e) => e.eventType === 'processStart' && e.day > periodEnd).length;
+      processing.waitingAtEnd = events.reduce((n, e) => n + (e.eventType === 'processStart' && e.day > periodEnd ? e.count || 1 : 0), 0);
     }
     const totals = summarize(events, startingCapital, periodEnd);
-    const views = viewsFromEvents(events, startingCapital == null ? 0 : startingCapital, periodEnd);
+    const views = compact ? {graph: null, calendar: null} : viewsFromEvents(events, startingCapital == null ? 0 : startingCapital, periodEnd);
     const work = workFromEvents(events);
     const harvests = harvestDayList.length;
     const units = events.filter((e) => e.eventType === 'harvest').reduce((sum, e) => sum + e.quantity, 0);
@@ -668,8 +823,10 @@
     const moneyLeft = startingCapital == null || firstCycleCost == null ? null : startingCapital - firstCycleCost;
     const unknownCost = events.some((e) => e.amount == null);
     // Count ingredients on both sides: five fruit give one Dried Fruit.
-    const inputByStart = new Map(events.filter((e) => e.eventType === 'processStart').map((e) => [e.id, e.quantity]));
-    const finishedProcessed = events
+    const inputByStart = compact ? null : new Map(events.filter((e) => e.eventType === 'processStart').map((e) => [e.id, e.quantity]));
+    const finishedProcessed = compact
+      ? events.reduce((n, e) => n + (e.eventType === 'processFinish' && e.day <= periodEnd ? e.count * recipe.inputCount : 0), 0)
+      : events
       .filter((e) => e.eventType === 'processFinish' && e.day <= periodEnd)
       .reduce((sum, e) => sum + (inputByStart.get(e.dependencies[0]) || 0), 0);
     const unfinishedProcessed = Math.max(0, assignedProcessed - finishedProcessed);
@@ -714,12 +871,12 @@
       paybackDay, workDays: work.workDays, actionCount: work.actionCount,
       cashShortfall, series: views.graph, calendar: views.calendar, views,
       plantDays: plantDayList, normalUnits: units, goldUnits: 0,
-      unfinishedProcessed, assignedProcessed, machineDays, processing
+      unfinishedProcessed, assignedProcessed, machineDays, processing, trace, limits
     };
   }
 
   return {
-    makeEvent, summarize, applyEvents, balanceOnDay, cashByEndDay, viewsFromEvents,
+    makeEvent, summarize, applyEvents, balanceOnDay, cashByEndDay, cashSeries, ownPlanDays, scoresByEndDay, viewsFromEvents,
     calendarFromEvents, workFromEvents, planScenario, cashDelta, extraProfit, fertilizerNote
   };
 });

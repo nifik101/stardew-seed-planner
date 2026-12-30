@@ -35,6 +35,7 @@
     const start = performance.now();
     runs = M.winners(state);
     runsCost = performance.now() - start;
+    $('runs').removeAttribute('data-busy');
   }
 
   function update(change, how) {
@@ -47,19 +48,34 @@
     document.documentElement.dataset.calm = how === 'key' ? '1' : '';
     if (conditions) {
       clearTimeout(runsTimer);
-      // Upp till 0,2 s vid 112 dagar i växthuset, så bandet får vänta medan reglaget dras.
-      if (drag && runsCost > 16) runsTimer = setTimeout(() => { findRuns(); renderAxis(); }, 90);
-      else findRuns();
+      // Bandet får vänta medan reglaget dras, och i stora sökningar tills tabellen syns.
+      const heavy = M.seeking(state) && (runsCost > 150 || (state.tiles || 100) * state.span > 5000);
+      if ((drag && runsCost > 16) || heavy) {
+        if (heavy) $('runs').setAttribute('data-busy', '');
+        runsTimer = setTimeout(() => { findRuns(); renderAxis(); if (!model.ranked.length) renderRows(); }, heavy ? 250 : 90);
+      } else findRuns();
     }
+    clearTimeout(dragTimer);
+    dragTimer = null;
+    // En tung sökning väntar medan fliken dras. Släppet räknar alltid fram det valda läget.
+    if (drag && M.seeking(state) && modelCost > 60) { dragTimer = setTimeout(refresh, 150); return; }
+    refresh();
+  }
+  let modelCost = 0, dragTimer = null;
+  function refresh() {
+    clearTimeout(dragTimer);
+    dragTimer = null;
+    const start = performance.now();
     model = M.evaluate(state);
     render();
+    modelCost = performance.now() - start;
   }
 
   function ranked() {
     const list = M.sortEntries(model.ranked, ui.sort, ui.flip);
     return ui.query ? list.filter((e) => e.name.toLowerCase().includes(ui.query)) : list;
   }
-  const leader = () => model.ranked.find((e) => e.cash > 0) || null;
+  const leader = () => model.ranked.find((e) => e.score > 0) || null;
   const selected = () => model.ranked.find((e) => e.name === ui.pick) || leader();
   const compared = () => ui.compare.map((n) => model.ranked.find((e) => e.name === n)).filter(Boolean);
 
@@ -193,8 +209,9 @@
       const on = state.need >= r.from && state.need <= r.to;
       const span = r.from === r.to ? day(r.from) : day(r.from) + ' till ' + (r.to > 28 ? day(r.to) : r.to);
       const at = 'left:' + edge(r.from) + '%;width:' + (r.to - r.from + 1) / state.span * 100 + '%';
+      const says = (M.goalOf(state) === 'cash' ? 'Behövs pengarna ' : 'Slutar odlingen ') + span + ' är ' + r.name + ' bäst' + (M.goalOf(state) === 'cash' ? '' : ' för ' + GOALS[M.goalOf(state)].word);
       return r.name
-        ? '<button type="button" id="run-' + i + '" data-to="' + r.to + '" style="' + at + '" aria-pressed="' + on + '" title="Behövs pengarna ' + span + ' är ' + r.name + ' bäst" aria-label="Behövs pengarna ' + span + ' är ' + r.name + ' bäst" data-n="' + r.name + '">' + G.crop(r.name) + '<span>' + r.name + '</span></button>'
+        ? '<button type="button" id="run-' + i + '" data-to="' + r.to + '" style="' + at + '" aria-pressed="' + on + '" title="' + says + '" aria-label="' + says + '" data-n="' + r.name + '">' + G.crop(r.name) + '<span>' + r.name + '</span></button>'
         : '<span class="none" style="' + at + '" title="Inget ger vinst ' + span + '"></span>';
     }).join(''));
   }
@@ -219,7 +236,7 @@
     li.innerHTML = '<button type="button" class="pick">' + G.crop(name) + '<span class="nm">' + name + '</span><small></small></button>'
       + '<button type="button" class="cmp" aria-label="Jämför ' + name + ' i kurvan" title="Jämför i kurvan">' + icon(PLUS) + icon(CHECK) + '</button>'
       + '<div class="track" aria-hidden="true"></div>'
-      + '<span class="v cash"></span><span class="v back"></span><span class="v toil"></span><span class="v roi"></span>';
+      + '<span class="v cash"></span><span class="v profit"></span><span class="v back"></span><span class="v toil"></span><span class="v roi"></span>';
     li.querySelector('.pick').onclick = () => { ui.pick = name; render(); say(name + ' vald'); };
     li.querySelector('.cmp').onclick = () => toggleCompare(name);
     rowNodes.set(name, li);
@@ -247,21 +264,25 @@
       li.classList.toggle('on', e === sel);
       const slot = others.indexOf(e);
       li.dataset.slot = slot < 0 ? '' : slot;
-      const how = howShort(e.made), tag = li.querySelector('small');
+      const how = howShort(e.made), tag = li.querySelector('small'), seeking = M.seeking(state);
       const pick = li.querySelector('.pick');
       pick.setAttribute('aria-pressed', e === sel);
-      pick.setAttribute('aria-label', (i + 1) + '. ' + e.name + (how ? ', ' + how : '') + ', vinst ' + g(e.cash) + (e.back ? ', insatsen tillbaka ' + day(e.back) : ', insatsen kommer inte tillbaka'));
-      tag.textContent = how; tag.title = how;
+      pick.setAttribute('aria-label', (i + 1) + '. ' + e.name + (how ? ', ' + how : '') + ', vinst ' + g(e.cash) + (e.back ? ', insatsen tillbaka ' + day(e.back) : ', insatsen kommer inte tillbaka')
+        + (seeking ? ', slutlig vinst ' + g(e.profit) + ', ' + g(e.later) + ' betalas senare, sista betalning ' + day(e.last) + ', ROI ' + amount(e.roi, 'roi') : ''));
+      const lines = [how, ...(seeking ? [howExtra(e), laterLine(e)].filter(Boolean) : [])];
+      put(tag, esc(how) + lines.slice(1).map((l) => '<span>' + esc(l) + '</span>').join('')); tag.title = lines.join(', ');
       tag.toggleAttribute('data-fallback', fallback(e.made));
       const cmp = li.querySelector('.cmp');
       cmp.hidden = e === sel;
       cmp.setAttribute('aria-pressed', ui.compare.includes(e.name));
       put(li.querySelector('.track'), track(e, top));
-      li.querySelector('.v.cash').textContent = signed(e.cash);
-      li.querySelector('.v.cash').classList.toggle('neg', e.cash < 0);
-      li.querySelector('.v.back').textContent = e.back ? (e.back > 28 && state.location === 'farm' ? day(e.back) : e.back) : '–';
-      li.querySelector('.v.toil').textContent = e.work;
-      li.querySelector('.v.roi').textContent = e.roi == null ? '–' : num(e.roi) + ' %';
+      const cell = (key, text, neg) => { const c = li.querySelector('.v.' + key); c.textContent = text; c.classList.toggle('neg', !!neg); };
+      const short = (d) => (d ? (d > 28 && state.location === 'farm' ? day(d) : d) : '–');
+      cell('cash', signed(e.cash), e.cash < 0);
+      cell('back', short(e.back));
+      cell('toil', e.work);
+      cell('roi', seeking ? amount(e.roi, 'roi') : e.roi == null ? '–' : num(e.roi) + ' %');
+      if (seeking) cell('profit', signed(e.profit), e.profit < 0);
       // DOM-ordningen följer rangordningen så att tabb och skärmläsare gör det också.
       if (box.children[i] !== li) {
         const had = li.contains(document.activeElement) ? document.activeElement : null;
@@ -272,7 +293,9 @@
     box.style.height = shown.length * height + 'px';
     box.hidden = !shown.length;
 
-    const heads = [['cash', 'Vinst', 'Vinst till slutdatumet'], ['back', 'Åter dag', 'Dag då insatsen är tillbaka'], ['work', 'Arbete', 'Dagar med sådd, skörd eller maskiner till slutdatumet'], ['roi', 'Vinst %', 'Vinst till slutdatumet i procent av insatsen (ROI)']];
+    const heads = M.seeking(state)
+      ? [['cash', 'Vinst', 'Vinst till slutdatumet'], ['profit', 'Slutlig', 'Slutlig vinst när allt är sålt'], ['back', 'Åter dag', 'Dag då insatsen är tillbaka'], ['work', 'Arbete', 'Dagar med sådd, skörd eller maskiner till slutdatumet'], ['roi', 'ROI', 'Slutlig vinst i procent av alla utgifter']]
+      : [['cash', 'Vinst', 'Vinst till slutdatumet'], ['back', 'Åter dag', 'Dag då insatsen är tillbaka'], ['work', 'Arbete', 'Dagar med sådd, skörd eller maskiner till slutdatumet'], ['roi', 'Vinst %', 'Vinst till slutdatumet i procent av insatsen (ROI)']];
     put($('heads'), heads.map(([key, label, title]) => '<button type="button" id="sort-' + key + '" data-sort="' + key + '" title="' + title + '" aria-label="' + title + '" aria-pressed="' + (ui.sort === key) + '"' + (ui.flip && ui.sort === key ? ' data-flip' : '') + '>' + label + icon(DOWN) + '</button>').join(''));
     renderRest(list, shown);
   }
@@ -290,10 +313,11 @@
       ? '<details id="d-' + key + '" data-key="' + key + '"' + (ui.open[key] ? ' open' : '') + '><summary>' + icon(DOWN) + title + '</summary><ul>' + items.map((e) => '<li>' + G.crop(e.name) + '<b>' + e.name + '</b><span>' + line(e) + '</span></li>').join('') + '</ul></details>' : '';
     const priceless = M.fertilizerState(state, model.ranked).priceless;
     html += group('unknown', plural(unknown.length, 'gröda', 'grödor') + ' utan säker' + (priceless ? ' kostnad' : 't fröpris'), unknown,
-      (e) => e.plan.plants + ' plantor säljs för ' + g(e.plan.revenue) + (howShort(e.made) ? ' (' + howShort(e.made) + ')' : '') + '. ' + esc(priceless ? 'Gödslets pris är okänt.' : M.Economy.sourceNotes[e.name] || 'Fröna säljs inte för guld i butikerna du valt.'));
+      (e) => e.plan.plants + ' plantor säljs för ' + g(e.plan.revenue) + (howShort(e.made) ? ' (' + howShort(e.made) + ')' : '') + '. ' + esc(priceless ? 'Gödslets pris är okänt.' : M.Economy.sourceNotes[e.name] || 'Fröna säljs inte för guld i butikerna du valt.')
+        + (M.seeking(state) ? ' Vinst och ROI är odefinierade, så grödan rangordnas inte.' : ''));
     html += group('late', plural(late.length, 'gröda', 'grödor') + ' ger ingen skörd', late, (e) => {
-      const p = e.name && M.plan(e.crop, state, {need: state.span});
-      return p.harvests ? 'Första skörden är ' + day(p.calendarDays[0]) + '.' : esc(e.plan.skipReason);
+      const first = M.firstHarvest(e.crop, state);
+      return first ? 'Första skörden är ' + day(first) + '.' : esc(e.plan.skipReason);
     });
     put($('rest'), html);
   }
@@ -346,7 +370,7 @@
       if (t === 'inventory') add(e.day, 'own', e.quantity);
       if (t === 'plant' || t === 'replant') add(e.day, 'sow', e.quantity);
       if (t === 'harvest') add(e.day, 'cut', e.quantity);
-      if (t === 'processStart') { add(e.day, 'load', 1); at(e.day).machine = M.MACHINES[e.destination] || 'maskin'; }
+      if (t === 'processStart') { add(e.day, 'load', e.count || 1); at(e.day).machine = M.MACHINES[e.destination] || 'maskin'; }
       if (t === 'caskStart') { add(e.day, 'age', e.quantity); at(e.day).product = e.product; }
       if (t === 'pickup') { add(e.day, 'fetch', e.quantity); at(e.day).product = e.product; }
       if (t === 'payment') add(e.day, 'in', e.amount || 0);
@@ -371,44 +395,85 @@
     }).join('') + '</ol>';
   }
 
+  // Belopp i målets enhet. ROI mäts i procent och skillnader i procentenheter.
+  const amount = (v, goal) => (v == null ? 'odefinierad' : goal === 'roi' ? num(v) + ' %' : g(v));
+  const unit = (goal) => (goal === 'roi' ? ' %-enh.' : ' g');
+  const diff = (v, goal) => (Math.round(v) === 0 ? '±0' : signed(v)) + unit(goal);
+  const when = (goal) => (goal === 'cash' ? ' ' + day(state.need) : goal === 'roi' ? ' i ROI' : ' i slutlig vinst');
+
+  function limitText(l, e) {
+    const p = e.plan;
+    if (l.kind === 'capital') {
+      if (l.day === p.plantDay) return '<b>Kapitalet</b> räckte till ' + plural(l.plants, 'planta', 'plantor') + ' av ' + num(p.desired) + '.';
+      return '<b>Kapitalet</b> räckte inte till alla ' + num(p.desired) + ' plantor ' + day(l.day) + '.';
+    }
+    if (l.kind === 'tiles') return '<b>Rutorna</b> är fulla med ' + plural(l.plants, 'planta', 'plantor') + '.';
+    if (l.kind === 'desired') return '<b>Antalet</b> stannar på ' + plural(l.plants, 'planta', 'plantor') + ', som planeraren räknar med när rutorna är fria.';
+    if (l.kind === 'seeds') return l.day ? '<b>Fröna</b> tog slut efter skörden ' + day(l.day) + '.' : '<b>Frölagret</b> räckte till ' + plural(l.plants, 'planta', 'plantor') + '.';
+    if (l.kind === 'once') return '<b>En skörd</b> är vald, så planen slutar ' + day(l.day) + '.';
+    if (l.kind === 'time') return '<b>Tiden</b> tar slut efter skörden ' + day(l.day) + '. Ingen mer skörd hinns ' + (l.seasonEnd ? 'innan säsongen är slut.' : 'till ' + day(state.need) + '.');
+    const first = M.MACHINES[e.made.method === 'cask' ? 'keg' : e.made.method];
+    const what = l.batches ? num(l.batches) + ' av ' + plural(l.total, 'sats', 'satser') + ' väntade på en ledig ' + first + (l.caskBatches ? ' och ' + num(l.caskBatches) + ' på en ledig Cask' : '')
+      : num(l.caskBatches) + ' av ' + plural(l.total, 'sats', 'satser') + ' väntade på en ledig Cask';
+    return '<b>Maskinkön</b>: ' + what + (l.wait ? ', som längst ' + plural(l.wait, 'dag', 'dagar') : ', inom samma dag') + '.';
+  }
+
   function brake(e) {
-    const lev = M.leverage(e.crop, state, e), more = M.moreMachines(e, state);
-    if (more && more.gain > Math.max(lev.gold, lev.tiles, 0)) return '<p>Maskinerna bromsar. ' + more.extra + ' ' + M.MACHINES[more.machine] + ' till ger <b>' + signed(more.gain) + ' g</b> ' + day(state.need) + ', utan maskinernas eget pris.</p>';
-    if (lev.gold <= 0 && lev.tiles <= 0) return '<p>Varken mer guld eller fler rutor ändrar utfallet i det här läget.</p>';
+    const lev = M.leverage(e.crop, state, e), more = M.moreMachines(e, state), goal = M.measure(state, e);
+    const hit = '<ul class="limits" id="limits">' + M.limits(e, state).map((l) => '<li data-limit="' + l.kind + '">' + limitText(l, e) + '</li>').join('') + '</ul>';
+    const gain = (v) => '<b>' + diff(v, goal) + '</b>' + (goal === 'cash' ? ' ' + day(state.need) : when(goal));
+    const same = e.made.best && e.made.method !== 'raw' ? ' Jämförelsen behåller samma metod och antal.' : '';
+    if (more && more.gain > Math.max(lev.gold, lev.tiles, 0)) return hit + '<p class="fine">' + more.extra + ' ' + M.MACHINES[more.machine] + ' till ger ' + gain(more.gain) + ', utan maskinernas eget pris.' + same + '</p>';
+    if (lev.gold <= 0 && lev.tiles <= 0) return hit + '<p class="fine">Varken mer guld eller fler rutor förbättrar utfallet i det här läget.' + same + '</p>';
     const bits = [];
-    if (lev.gold > 0) bits.push([lev.gold, num(lev.goldStep) + ' g till i dag ger <b>' + signed(lev.gold) + ' g</b> ' + day(state.need) + '.']);
-    if (lev.tiles > 0) bits.push([lev.tiles, lev.tileStep + ' rutor till ger <b>' + signed(lev.tiles) + ' g</b>.']);
-    const word = lev.gold > 0 && lev.tiles > 0 ? 'Både guldet och rutorna bromsar.' : lev.gold > 0 ? 'Guldet bromsar.' : 'Rutorna bromsar.';
-    return '<p>' + word + ' ' + bits.map((b) => b[1]).join(' ') + '</p>';
+    if (lev.gold > 0) bits.push(num(lev.goldStep) + ' g till i dag ger ' + gain(lev.gold) + '.');
+    if (lev.tiles > 0) bits.push(lev.tileStep + ' rutor till ger ' + gain(lev.tiles) + '.');
+    return hit + '<p class="fine">' + bits.join(' ') + same + '</p>';
+  }
+
+  function workBlock(e) {
+    const w = M.workload(e), m = e.made;
+    const rows = [['Sådd', w.plant, 'frö', 'frön'], ['Skörd', w.harvest, 'råvara', 'råvaror']];
+    if (m.method !== 'raw') {
+      rows.push(['Ladda ' + M.MACHINES[m.method === 'cask' ? 'keg' : m.method], w.load, 'sats', 'satser']);
+      if (m.method === 'cask') rows.push(['Flytta till Cask', w.age, 'sats', 'satser']);
+      rows.push(['Hämta ur ' + M.MACHINES[m.method], w.fetch, 'sats', 'satser']);
+    }
+    const after = w.workDaysTotal - w.workDays;
+    return '<p>' + plural(w.workDays, 'arbetsdag', 'arbetsdagar') + ' till ' + day(state.need) + (after ? ' och ytterligare ' + num(after) + ' efteråt' : '') + '.</p>'
+      + '<table class="toil-table" id="workload"><thead><tr><th scope="col"><span class="sr">Arbete</span></th><th scope="col">Tillfällen</th><th scope="col">Mängd</th></tr></thead><tbody>'
+      + rows.map(([k, x, one, many]) => '<tr><th scope="row">' + k + '</th><td>' + num(x.occasions) + '</td><td>' + plural(x.units, one, many) + '</td></tr>').join('') + '</tbody></table>'
+      + '<p class="fine">Ett tillfälle är en dag med det arbetet.' + (m.method !== 'raw' ? ' Att maskinen blir klar sker av sig själv och räknas inte.' : '') + '</p>';
   }
 
   function waitBlock(e) {
-    const all = M.waiting(e.crop, state);
+    const goal = M.measure(state, e), now = P.score(e.plan, goal), u = unit(goal);
+    const all = M.waiting(e.crop, state, e);
     const list = all.slice(0, all.reduce((n, w, i) => w.cash == null ? n : i + 1, state.sow));
     const top = Math.max(1, ...list.map((w) => w.cash || 0));
     let free = state.sow;
-    while (list[free] && list[free].cash === e.cash) free++;
+    while (list[free] && list[free].cash === now) free++;
     const next = list[free];
     const last = [...list].reverse().find((w) => w.cash != null);
     let text;
     if (!next || next.cash == null) text = free > state.sow ? 'Du kan vänta till ' + day(free) + '. Sedan är det för sent.' : 'I dag är sista chansen att så.';
     else {
-      const loss = e.cash - next.cash;
+      const loss = now - next.cash;
       text = (free > state.sow ? 'Vänta till ' + day(free) + ' kostar inget. ' : '')
-        + (loss > 0 ? day(free + 1).replace(/^./, (c) => c.toUpperCase()) + ' har du förlorat <b>' + num(loss) + ' g</b>.' : 'Att så ' + day(free + 1) + ' ger ' + num(-loss) + ' g mer.')
+        + (loss > 0 ? day(free + 1).replace(/^./, (c) => c.toUpperCase()) + ' har du förlorat <b>' + num(loss) + u + '</b>' + (goal === 'cash' ? '' : when(goal)) + '.' : 'Att så ' + day(free + 1) + ' ger ' + num(-loss) + u + ' mer.')
         + (last ? ' Sista sådag är ' + day(last.day) + '.' : '');
     }
     return '<p>' + text + '</p><div class="wait" id="wait" aria-hidden="true">' + list.map((w) =>
-      '<i data-day="' + w.day + '"' + (w.day === state.sow ? ' class="now"' : '') + ' title="Så ' + day(w.day) + ': ' + (w.cash == null ? 'ingen skörd' : signed(w.cash) + ' g') + '"><b style="transform:scaleY(' + Math.max(0.03, (w.cash || 0) / top) + ')"></b></i>').join('') + '</div>'
+      '<i data-day="' + w.day + '"' + (w.day === state.sow ? ' class="now"' : '') + ' title="Så ' + day(w.day) + ': ' + (w.cash == null ? 'ingen skörd' : goal === 'roi' ? amount(w.cash, goal) : signed(w.cash) + ' g') + '"><b style="transform:scaleY(' + Math.max(0.03, (w.cash || 0) / top) + ')"></b></i>').join('') + '</div>'
       + '<div class="wait-scale" aria-hidden="true"><span>Så ' + day(1) + '</span><span>' + (list.length > 1 ? day(list.length) : '') + '</span></div>';
   }
 
   function versus(e) {
-    const first = leader();
+    const first = leader(), goal = M.goalOf(state);
     const rival = compared().find((c) => c !== e) || (e === first ? model.ranked.filter((c) => c !== e)[0] : first);
-    if (!rival || rival.cash <= 0) return '';
-    const gap = rival.cash - e.cash;
-    const money = gap === 0 ? 'ger lika mycket' : 'ger <b>' + num(Math.abs(gap)) + ' g ' + (gap > 0 ? 'mer' : 'mindre') + '</b>';
+    if (!rival || !(rival.score > 0) || e.score == null) return '';
+    const gap = rival.score - e.score;
+    const money = gap === 0 ? 'ger lika mycket' : 'ger <b>' + num(Math.abs(gap)) + unit(goal) + ' ' + (gap > 0 ? 'mer' : 'mindre') + '</b>' + (goal === 'cash' ? '' : when(goal));
     const back = !rival.back || !e.back ? '' : rival.back === e.back ? 'Insatsen är tillbaka samma dag.' : 'Insatsen är tillbaka ' + day(rival.back) + ' i stället för ' + day(e.back) + '.';
     const work = rival.work === e.work ? '' : ' Det tar ' + plural(rival.work, 'arbetsdag', 'arbetsdagar') + ' mot ' + num(e.work) + '.';
     const on = ui.compare.includes(rival.name);
@@ -425,8 +490,8 @@
       ['Insats första dagen', g(p.initialCost)], ['Kvar efter köpet', p.moneyLeft == null ? '–' : num(p.moneyLeft) + ' g'],
       ['Alla köp', num(p.cost) + ' g'], ['Intäkt', g(p.revenue)],
       ['Vinst till ' + day(state.need), g(p.cash)], ['Betalas senare', p.paidLater ? g(p.paidLater) : '–'],
-      ['Slutlig vinst', g(p.projectedProfit)], ['ROI till ' + day(state.need), e.roi == null ? '–' : num(e.roi) + ' %'],
-      ['ROI när allt är sålt', p.roi == null ? '–' : num(p.roi) + ' %'], ['Arbetsdagar totalt', num(p.workDays)],
+      ['Slutlig vinst', g(p.projectedProfit)], ['ROI till ' + day(state.need), M.seeking(state) ? amount(M.Ledger.summarize(p.events.filter((x) => x.day <= state.need), p.startingCapital).roi, 'roi') : e.roi == null ? '–' : num(e.roi) + ' %'],
+      ['ROI när allt är sålt', M.seeking(state) ? amount(p.roi, 'roi') : p.roi == null ? '–' : num(p.roi) + ' %'], ['Arbetsdagar totalt', num(p.workDays)],
       ['Per kalenderdag', g(p.daily)], ['Sista betalning', p.completionDay ? day(p.completionDay) : '–'],
       ['Växttid', p.growthDays + ' dagar' + (c.regrow ? ', sedan var ' + c.regrow + ':e' : '')], ['Skördar', num(p.harvests)],
       ['Garanterad skörd', num(p.unitsGuaranteed) + ' st'], ['Väntad skörd', expected > p.unitsGuaranteed ? 'ca ' + num(expected) + ' st' : 'samma'],
@@ -454,18 +519,44 @@
   const duration = (d) => (d < 1 ? num(d * 1600) + ' min' : df.format(d) + (d === 1 ? ' dag' : ' dagar'));
   const route = (id) => (id === 'cask' ? 'Keg → Cask' : M.MACHINES[id]);
   const product = (m) => m.product + (m.caskQuality ? ' (' + AGED[m.caskQuality] + ')' : '');
-  const lacking = (m) => '0 ' + m.missing.map((id) => M.MACHINES[id]).join(' och ');
+  const lacking = (m) => m.missing.map((id) => '0 ' + M.MACHINES[id]).join(' och ');
+  const GOALS = {
+    cash: {label: 'Mest pengar på slutdagen', word: 'vinst till slutdagen', name: () => 'Vinst till ' + day(state.need)},
+    profit: {label: 'Högst slutlig vinst', word: 'slutlig vinst', name: () => 'Slutlig vinst'},
+    roi: {label: 'Högst ROI', word: 'ROI', name: () => 'ROI när allt är sålt'}
+  };
+  const WHY_RAW = {noRecipe: 'inget recept', noCapacity: 'inga maskiner', tooFew: 'för få till en sats', unknownCost: 'okänd kostnad'};
+  // Sökningen kan pröva fler än som faktiskt skördas. Visa det antal som används.
+  const perHarvest = (m) => Math.min(m.count, Math.max(...m.harvests.map((h) => h.processed)));
+  const shareOf = (m) => Math.round(m.totals.processed / m.totals.units * 100) + ' %';
+
   const fallback = (m) => m.status !== 'processed' && m.status !== 'raw';
   const FALLBACK = {noRecipe: () => 'inget recept', noCapacity: lacking, tooFew: () => 'för få till en sats', noShare: () => 'andelen ger 0'};
 
   function howShort(m) {
     const own = m.custom ? 'Eget val: ' : '';
+    if (m.best) return m.status === 'processed' ? route(m.method) + ' · ' + product(m) : 'Rått' + (WHY_RAW[m.best.reason] ? ' · ' + WHY_RAW[m.best.reason] : '');
     if (m.status === 'processed') return own + product(m) + ' · ' + route(m.method);
     if (fallback(m)) return own + 'Rått · ' + FALLBACK[m.status](m);
     return M.processingActive(state) ? own + 'Rått' : '';
   }
+  function howExtra(e) {
+    const m = e.made, b = m.best;
+    if (!b) return m.status === 'processed' ? num(m.totals.processed) + ' av ' + num(m.totals.units) + ' (' + shareOf(m) + ')' : '';
+    if (m.status === 'processed') return num(perHarvest(m)) + '/skörd (' + shareOf(m) + ') · ' + diff(b.usedGain, b.used) + ' mot rått';
+    return b.reason ? '' : 'Ingen förädling ger mer';
+  }
+  const laterLine = (e) => (e.later ? num(e.later) + ' g senare, sist ' + day(e.last) : 'Allt betalt ' + day(e.last));
   function howLong(e) {
     const m = e.made;
+    if (m.best) {
+      const b = m.best, verdict = b.exhaustive ? 'Bäst: ' : 'Bäst av testade alternativ: ';
+      if (m.status === 'processed') return verdict + product(m) + ' i ' + route(m.method) + ', ' + num(perHarvest(m)) + ' per skörd. ' + num(m.totals.processed) + ' av ' + num(m.totals.units) + ' förädlas (' + shareOf(m) + ').';
+      if (b.reason === 'noRecipe') return 'Säljs rått. ' + e.name + ' har inget recept i maskinerna.';
+      if (b.reason === 'noCapacity') return 'Säljs rått. Du har inga maskiner som kan förädla ' + e.name + '.';
+      if (b.reason === 'tooFew') return 'Säljs rått. Ingen skörd räcker till en hel sats.';
+      return verdict + 'sälj rått. Ingen förädling ger mer.';
+    }
     if (m.status === 'processed') return product(m) + ' i ' + route(m.method) + ', ' + num(m.totals.processed) + ' av ' + num(m.totals.units) + ' förädlas';
     if (m.status === 'noRecipe') return 'Säljs rått. ' + e.name + ' har inget recept i ' + M.MACHINES[m.requested] + '.';
     if (m.status === 'noCapacity') return 'Säljs rått. Du har ' + lacking(m) + (m.requested === 'cask' ? ', och lagring kräver både Keg och Cask.' : '.');
@@ -475,9 +566,33 @@
   }
   const howTag = (e) => { const t = howLong(e); return t ? '<p class="how"' + (fallback(e.made) ? ' data-fallback' : '') + '>' + t + '</p>' : ''; };
 
+  function goalFacts(e) {
+    const p = e.plan, b = e.made.best, goal = M.goalOf(state);
+    const fact = (id, k, v, sub, hot) => '<div id="' + id + '"><dt>' + k + '</dt><dd' + (hot ? ' class="hot"' : '') + '>' + v + (sub ? '<small>' + sub + '</small>' : '') + '</dd></div>';
+    const versusRaw = !b ? 'eget val' : b.used !== b.goal ? 'ingen kostnad, slutlig vinst avgör' : e.made.status === 'processed' ? diff(b.gain, goal) + ' mot rått' : b.reason ? '' : 'rått ger mest';
+    return fact('f-goal', GOALS[goal].name(), amount(e.score, goal), versusRaw, true)
+      + (goal === 'cash' ? '' : fact('f-cash', 'Vinst till ' + day(state.need), g(p.cash), state.capital == null ? '' : 'i kassan ' + g(p.periodEndBalance)))
+      + (goal === 'cash' && state.capital != null ? fact('f-cash', 'I kassan ' + day(state.need), g(p.periodEndBalance)) : '')
+      + fact('f-later', 'Betalas efter ' + day(state.need), g(p.paidLater), p.paidLater && goal !== 'profit' ? 'slutlig vinst ' + g(p.projectedProfit) : '')
+      + fact('f-last', 'Sista betalning', p.completionDay ? day(p.completionDay) : '–');
+  }
+
+  function testedBlock(e) {
+    const b = e.made.best;
+    if (!b || !b.tested.length) return '';
+    const list = b.tested.map((t) => {
+      const c = t.counts, span = c.length === 1 ? num(c[0]) : t.exhaustive ? num(c[0]) + '–' + num(c[c.length - 1]) + (t.size > 1 ? ' i steg om ' + t.size : '') : c.map(num).join(', ');
+      return '<li><b>' + route(t.method) + '</b> (' + t.product + '): ' + span + '</li>';
+    }).join('');
+    return '<section id="tested"><h3>' + (b.exhaustive ? 'Alla alternativ prövade' : 'Bäst av testade alternativ') + '</h3><p>'
+      + (b.exhaustive ? 'Sökningen jämförde rått med varje möjligt antal per skörd, ' : 'Sökningen jämförde ett urval, ') + plural(b.alternatives, 'alternativ', 'alternativ') + '. Antal per skörd:</p><ul class="limits">' + list + '</ul></section>';
+  }
+
   function buildWorks() {
     $('works').innerHTML = '<div class="works-group"><b id="g-label">Förädla alla</b><div class="methods" role="group" aria-labelledby="g-label">'
-      + P.METHODS.map((id) => '<button type="button" id="g-' + id + '" data-method="' + id + '">' + (id === 'raw' ? 'Sälj rått' : id === 'cask' ? 'Keg → Cask' : M.MACHINES[id]) + '</button>').join('') + '</div></div>'
+      + P.METHODS.map((id) => '<button type="button" id="g-' + id + '" data-method="' + id + '">' + (id === 'raw' ? 'Sälj rått' : id === 'best' ? 'Bäst per gröda' : route(id)) + '</button>').join('') + '</div></div>'
+      + '<div class="works-group" id="g-goals"><b id="g-goal-label">Mål</b><div class="methods" role="group" aria-labelledby="g-goal-label">'
+      + P.GOALS.map((id) => '<button type="button" id="goal-' + id + '" data-goal="' + id + '">' + GOALS[id].label + '</button>').join('') + '</div></div>'
       + '<div class="works-group" id="g-share"><label for="g-percent"><b>Andel per skörd</b><input id="g-percent" inputmode="numeric" autocomplete="off">%</label>'
       + '<label for="g-age">Lagra till<select id="g-age">' + agedOptions.map(([v, l]) => '<option value="' + v + '">' + l + '</option>').join('') + '</select></label></div>'
       + '<div class="works-group" role="group" aria-labelledby="g-fleet"><b id="g-fleet">Maskiner jag äger</b>'
@@ -493,16 +608,25 @@
     const set = (id, v) => { if ($(id) !== document.activeElement) $(id).value = v; };
     set('g-percent', s.percent);
     $('g-age').value = s.caskQuality;
+    const seeking = s.method === 'best';
+    $('g-goals').hidden = !seeking;
+    for (const id of P.GOALS) $('goal-' + id).setAttribute('aria-pressed', id === s.goal);
     $('g-share').hidden = s.method === 'raw';
-    $('g-age').closest('label').hidden = s.method !== 'cask';
+    $('g-percent').closest('label').hidden = seeking;
+    $('g-age').closest('label').hidden = s.method !== 'cask' && !seeking;
     for (const id of P.MACHINES) {
       set('g-n-' + id, s.machines[id]);
-      $('g-n-' + id).closest('label').toggleAttribute('data-used', id === s.method || id === 'keg' && s.method === 'cask');
+      $('g-n-' + id).closest('label').toggleAttribute('data-used', id === s.method || id === 'keg' && s.method === 'cask' || seeking && s.machines[id] > 0);
     }
     $('g-clear').hidden = !own;
     $('g-clear').textContent = 'Ersätt ' + plural(own, 'eget radval', 'egna radval');
     let text = '';
-    if (M.processingActive(state)) {
+    if (seeking) {
+      const c = M.processingSummary(model.ranked);
+      text = plural(c.processed, 'gröda förädlas', 'grödor förädlas') + ', ' + num(model.ranked.length - c.processed) + ' säljs rått. '
+        + (c.limited ? 'För ' + plural(c.limited, 'gröda', 'grödor') + ' visas bäst av testade alternativ, se Förädla. ' : '')
+        + 'Varje rad är ett eget alternativ med hela kassan, alla rutor och alla maskiner.';
+    } else if (M.processingActive(state)) {
       const c = M.processingSummary(model.ranked), bits = [plural(c.processed, 'gröda förädlas', 'grödor förädlas')];
       if (c.noRecipe) bits.push(num(c.noRecipe) + ' säljs rått utan recept');
       if (c.noCapacity) bits.push(num(c.noCapacity) + ' säljs rått utan maskiner');
@@ -514,7 +638,12 @@
     $('g-note').hidden = !$('g-note').textContent;
   }
 
-  function setProcessing(next, how) { update({processing: next}, how); announce(); }
+  function setProcessing(next, how) {
+    const sort = M.goalSort({processing: next});
+    // Ett nytt mål, eller ett byte till eller från Bäst per gröda, rangordnar om tabellen.
+    if (sort !== model.sort || (next.method === 'best') !== M.seeking(state) || how === 'goal') { ui.sort = sort; ui.flip = false; }
+    update({processing: next}, how === 'goal' ? undefined : how); announce();
+  }
   const wholeIn = (el, max) => { const raw = el.value.replace(/\s/g, ''); return /^\d+$/.test(raw) && +raw <= max ? +raw : undefined; };
   const MAX_MACHINES = 999, MAX_COUNT = 99999;
 
@@ -541,9 +670,9 @@
   function syncProcess(e) {
     const m = e.made, s = state.processing;
     if (!$('own')) return;
-    const common = s.method === 'raw' ? 'sälj rått' : route(s.method) + ', ' + s.percent + ' %';
+    const common = s.method === 'raw' ? 'sälj rått' : s.method === 'best' ? 'bäst per gröda' : route(s.method) + ', ' + s.percent + ' %';
     put($('own'), m.custom ? 'Eget val för ' + e.name + '. <button type="button" class="link" id="p-follow">Följ det gemensamma valet (' + common + ')</button>'
-      : 'Följer det gemensamma valet. Ändrar du här gäller det bara ' + e.name + '.');
+      : (m.best ? 'Valt av Bäst per gröda.' : 'Följer det gemensamma valet.') + ' Ändrar du här gäller det bara ' + e.name + '.');
     const set = (id, v) => { const el = $(id); if (el && el !== document.activeElement) el.value = v; };
     for (const id of P.MACHINES) set('p-n-' + id, s.machines[id]);
     const share = P.share(m);
@@ -553,13 +682,13 @@
         ? share.percent + ' % av ' + num(share.units) + ' i första skörden = ' + num(share.count) + '. Antalet räknas om för varje skörd.'
         : 'Högst ' + num(m.count) + ' per skörd. I första skörden ' + num(share.count) + ' av ' + num(share.units) + ' (' + share.percent + ' %).';
     }
-    const effects = M.machineEffects(e.crop, state);
+    const effects = M.machineEffects(e.crop, state, e), goal = M.measure(state, e);
     for (const el of $('proc-in').querySelectorAll('[data-effect]')) {
       const id = el.dataset.effect, gap = effects[id];
-      el.textContent = id === 'raw' ? 'utgångsläge' : gap == null ? 'saknas' : gap === 0 ? '±0 g' : signed(gap) + ' g';
+      el.textContent = id === 'raw' ? 'utgångsläge' : gap == null ? 'saknas' : goal === 'cash' ? (gap === 0 ? '±0 g' : signed(gap) + ' g') : diff(gap, goal);
     }
     const seen = P.choiceFor(e.name, P.preview(s, e.name, 'keg'));
-    $('effect-note').textContent = 'Skillnad ' + day(state.need) + ' med maskinerna du äger och ' + (seen.count != null ? num(seen.count) + ' per skörd' : seen.percent + ' % av skörden') + '. Maskinernas eget pris ingår inte.';
+    $('effect-note').textContent = 'Skillnad' + when(goal) + ' med maskinerna du äger och ' + (m.best ? 'varje maskins bästa antal' : seen.count != null ? num(seen.count) + ' per skörd' : seen.percent + ' % av skörden') + '. Maskinernas eget pris ingår inte.';
   }
 
   function tally(m) {
@@ -579,6 +708,10 @@
   }
 
   function processResult(e) {
+    if (e.made.best) return testedBlock(e) + (e.made.status === 'processed' ? resultBody(e) : '');
+    return resultBody(e);
+  }
+  function resultBody(e) {
     const m = e.made;
     if (m.status === 'tooFew') return tally(m);
     if (m.status !== 'processed') return fallback(m) ? '' : M.machineChoices(e.crop, state).length ? '<p>Välj en maskin för att se när förädlingen går om rå försäljning.</p>' : '';
@@ -618,11 +751,13 @@
     const end = state.capital == null ? g(p.cash) + ' vinst' : g(p.periodEndBalance);
     put($('slip-bar'), G.crop(e.name) + '<span><b>' + title + '</b><span>' + num(p.initialCost) + ' g nu, ' + end + ' ' + day(state.need) + '</span></span>' + icon(DOWN));
     put($('s-head'), '<h2>' + G.crop(e.name) + '<span>' + title + '</span></h2><p class="lede">' + lede(p) + '</p>' + howTag(e)
-      + '<dl class="facts"><div><dt>Kostar nu</dt><dd>' + num(p.initialCost) + ' g<small>' + nowCost.replace(', ', '') + '</small></dd></div>'
+      + (M.seeking(state)
+        ? '<dl class="facts tight">' + goalFacts(e) + '<div><dt>Kostar nu</dt><dd>' + num(p.initialCost) + ' g</dd></div><div><dt>Insatsen tillbaka</dt><dd>' + (e.back ? day(e.back) : 'aldrig') + '</dd></div>'
+        : '<dl class="facts"><div><dt>Kostar nu</dt><dd>' + num(p.initialCost) + ' g<small>' + nowCost.replace(', ', '') + '</small></dd></div>'
       + '<div><dt>Insatsen tillbaka</dt><dd>' + (e.back ? day(e.back) : 'aldrig') + '<small>' + plural(e.work, 'arbetsdag', 'arbetsdagar') + ' till ' + day(state.need) + '</small></dd></div>'
-      + '<div><dt>' + (state.capital == null ? 'Vinst ' : 'I kassan ') + day(state.need) + '</dt><dd class="hot">' + end.replace(' vinst', '') + '<small>' + (state.capital == null ? '' : signed(e.cash) + ' g') + '</small></dd></div></dl>'
+      + '<div><dt>' + (state.capital == null ? 'Vinst ' : 'I kassan ') + day(state.need) + '</dt><dd class="hot">' + end.replace(' vinst', '') + '<small>' + (state.capital == null ? '' : signed(e.cash) + ' g') + '</small></dd></div>') + '</dl>'
       + (e !== first && first ? '<button type="button" class="back-best" id="back-best">Tillbaka till bästa valet, ' + first.name + '</button>' : ''));
-    put($('p-plan'), '<section><h3>Vad bromsar?</h3>' + brake(e) + '</section><section><h3>Kan det vänta?</h3>' + waitBlock(e) + '</section>' + versus(e)
+    put($('p-plan'), '<section><h3>Vad bromsar?</h3>' + brake(e) + '</section><section><h3>Arbetsinsats</h3>' + workBlock(e) + '</section><section><h3>Kan det vänta?</h3>' + waitBlock(e) + '</section>' + versus(e)
       + '<section><h3>Dag för dag</h3>' + (p.cashShortfall ? '<p class="warn">' + esc(p.cashShortfall) + '</p>' : '') + diary(p) + '</section>');
     renderProcess(e);
     put($('fig'), figures(e));
@@ -712,12 +847,16 @@
   }
 
   function render() {
-    renderAsk(); syncTerms(); renderWorks(); $('chart').toggleAttribute('data-made', M.processingActive(state)); renderAxis(); renderBand(); renderRows(); renderHandles(); renderSlip();
+    renderAsk(); syncTerms(); renderWorks(); $('chart').toggleAttribute('data-made', M.processingActive(state));
+    if (M.seeking(state)) $('chart').dataset.goal = model.sort; else delete $('chart').dataset.goal; renderAxis(); renderBand(); renderRows(); renderHandles(); renderSlip();
   }
 
   let sayTimer;
   function say(text) { clearTimeout(sayTimer); sayTimer = setTimeout(() => { $('live').textContent = text; }, 250); }
-  function announce() { const e = leader(); say(e ? 'Bäst ' + day(state.need) + ': ' + e.name + ', vinst ' + g(e.cash) : 'Inget ger vinst'); }
+  function announce() {
+    const e = leader(), goal = M.goalOf(state);
+    say(e ? 'Bäst ' + day(state.need) + ': ' + e.name + ', ' + (goal === 'cash' ? 'vinst ' : GOALS[goal].word + ' ') + amount(e.score, goal) : 'Inget ger vinst');
+  }
 
   // ---------- Händelser ----------
 
@@ -851,6 +990,7 @@
       if (!drag || drag.id !== e.pointerId) return;
       drag = null;
       delete document.documentElement.dataset.drag;
+      if (dragTimer) refresh();
       place(); announce();
     };
     el.addEventListener('pointerup', stop);
@@ -890,7 +1030,8 @@
   $('works').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.method) setProcessing(P.choose(state.processing, b.dataset.method));
+    if (b.dataset.method) setProcessing(P.choose(state.processing, b.dataset.method), b.dataset.method === 'best' ? 'goal' : undefined);
+    if (b.dataset.goal) setProcessing(P.setGoal(state.processing, b.dataset.goal), 'goal');
     if (b.id === 'g-clear') { setProcessing(P.clearRows(state.processing)); $('g-' + state.processing.method).focus(); }
   });
   $('works').addEventListener('change', (e) => { if (e.target.id === 'g-age') setProcessing(P.setCaskQuality(state.processing, e.target.value)); });
@@ -949,7 +1090,7 @@
     const el = e.target;
     if (el.name === 'machine') {
       ui.pick = selected().name;
-      update({processing: P.preview(state.processing, ui.pick, el.value)});
+      update({processing: P.preview(state.processing, ui.pick, el.value, selected().made)});
     }
     if (el.id === 'p-share') setProc({percent: +el.value});
     if (el.id === 'p-cask') setProcessing(P.setCaskQuality(state.processing, el.value));

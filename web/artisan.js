@@ -236,6 +236,64 @@
     return {machine: best, at: bestAt};
   }
 
+  // Same choice as earliestMachine for a pool used by one recipe only: a binary heap on
+  // (free time, index), where machines that are already free count as equally free.
+  function machineQueue(count) {
+    const free = new Float64Array(count).fill(-Infinity);
+    const heap = Array.from({length: count}, (_, i) => i);
+    let floor = -Infinity;
+    const key = (i) => (free[i] > floor ? free[i] : floor);
+    const before = (a, b) => { const x = key(a), y = key(b); return x < y || (x === y && a < b); };
+    const sink = (k) => {
+      const i = heap[k];
+      for (;;) {
+        let c = 2 * k + 1;
+        if (c >= count) break;
+        if (c + 1 < count && before(heap[c + 1], heap[c])) c += 1;
+        if (!before(heap[c], i)) break;
+        heap[k] = heap[c];
+        k = c;
+      }
+      heap[k] = i;
+    };
+    return {
+      from(at) {
+        if (at === floor) return;
+        floor = at;
+        for (let k = (count >> 1) - 1; k >= 0; k--) sink(k);
+      },
+      take() { return key(heap[0]); },
+      release(at) { free[heap[0]] = at; sink(0); }
+    };
+  }
+
+  // Schedules batches exactly like enqueueHarvest, without one event per step.
+  // visit(startDay, finishDay, payDay, waitDays, waited, caskDay, caskWaitDays, caskWaited).
+  function createScheduler(recipe, machineCount, kegCount, saleMode) {
+    const chained = recipe.machine === 'cask';
+    const first = machineQueue(chained ? kegCount : machineCount);
+    const casks = chained ? machineQueue(machineCount) : null;
+    const aging = (recipe.agingDays || 0) * MINUTES_PER_DAY;
+    const delay = recipe.shippingOnly || saleMode === 'shipping' ? 1 : 0;
+    const perBatch = (recipe.processMinutes + aging) / MINUTES_PER_DAY;
+    return {
+      machineDays(batches) { let sum = 0; for (let i = 0; i < batches; i++) sum += perBatch; return sum; },
+      run(harvestDay, batches, visit) {
+        const harvestAt = harvestDay * MINUTES_PER_DAY;
+        first.from(harvestAt);
+        for (let i = 0; i < batches; i++) {
+          const startAt = first.take();
+          const readyAt = recipe.nextMorning ? (clockDay(startAt) + 1) * MINUTES_PER_DAY : awakeAt(startAt + recipe.processMinutes);
+          first.release(readyAt);
+          let caskAt = readyAt;
+          if (casks) { casks.from(readyAt); caskAt = casks.take(); casks.release(caskAt + aging); }
+          const start = clockDay(startAt), finish = clockDay(caskAt + aging), caskDay = clockDay(caskAt);
+          visit(start, finish, finish + delay, start - harvestDay, startAt > harvestAt, caskDay, caskDay - clockDay(readyAt), caskAt > readyAt);
+        }
+      }
+    };
+  }
+
   function batchDays(recipe) {
     return recipe.processMinutes / MINUTES_PER_DAY + (recipe.agingDays || 0);
   }
@@ -585,6 +643,6 @@
   return {
     GAME_VERSION, CHECKED_ON, BASE_PRICE, recipeFor, machinesFor, compareHarvest, simulateQueue,
     countFromPercent, percentFromCount, physicalUnits, rawUnitPrice, readyOffsetDays,
-    reinvestmentOutlook, createMachinePool, enqueueHarvest, machineCountOf, batchDays
+    reinvestmentOutlook, createMachinePool, enqueueHarvest, machineCountOf, batchDays, createScheduler
   };
 });
