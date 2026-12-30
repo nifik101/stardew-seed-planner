@@ -12,7 +12,6 @@
   const MINUTES_PER_DAY = 1600;
   const DAYTIME_MINUTES = 1200;
   const DEFAULT_LOAD_MINUTE = 0;
-  const DEFAULT_WORK_MINUTES_PER_BATCH = 10;
 
   const BASE_PRICE = {
     Parsnip: 35, 'Green Bean': 40, Cauliflower: 175, Potato: 80, Garlic: 60, Kale: 110,
@@ -60,19 +59,20 @@
     return Math.floor(price * 1.4);
   }
 
+  // Machine clock in minutes since 06:00 on day 0. The player is awake for the first
+  // 1 200 minutes of each 1 600-minute day and passes out at 02:00.
+  function awakeAt(clock) {
+    const day = Math.floor(clock / MINUTES_PER_DAY);
+    return clock - day * MINUTES_PER_DAY < DAYTIME_MINUTES ? clock : (day + 1) * MINUTES_PER_DAY;
+  }
+
+  function clockDay(clock) {
+    return Math.floor(clock / MINUTES_PER_DAY);
+  }
+
   function readyOffsetDays(processMinutes, startMinute) {
-    let remaining = processMinutes;
-    let day = 0;
-    let minute = startMinute == null ? DEFAULT_LOAD_MINUTE : startMinute;
-    while (remaining > 0) {
-      const capacity = MINUTES_PER_DAY - minute;
-      if (remaining < capacity) return day;
-      if (remaining === capacity) return day + 1;
-      remaining -= capacity;
-      day += 1;
-      minute = 0;
-    }
-    return day;
+    const start = startMinute == null ? DEFAULT_LOAD_MINUTE : startMinute;
+    return clockDay(awakeAt(start + processMinutes));
   }
 
   function kegProduct(crop, base) {
@@ -116,8 +116,9 @@
       const sell = raisins ? 600 : Math.floor(base * 7.5) + 25;
       return {
         crop, machine, product: raisins ? 'Raisins' : 'Dried Fruit',
-        inputCount: 5, outputCount: 1, processMinutes: 1750,
-        processDays: readyOffsetDays(1750, DEFAULT_LOAD_MINUTE),
+        // DaysUntilReady 1 in Data/Machines: always ready the next morning.
+        inputCount: 5, outputCount: 1, processMinutes: MINUTES_PER_DAY,
+        processDays: 1, nextMorning: true,
         sellPrice: applyArtisan(sell, true, options),
         artisanBonus: true, sameQuality: true, shippingOnly: false, cask: false
       };
@@ -211,7 +212,7 @@
     return {
       machineCount: count,
       machines: Array.from({length: count}, (_, index) => ({
-        id: index + 1, freeDay: null, loadMinute: 0
+        id: index + 1, freeAt: null
       })),
       seq: 0
     };
@@ -236,8 +237,10 @@
     const processedUnits = batchesPossible * recipeSize;
     const leftoverAssigned = requested - processedUnits;
     const rawUnits = units - processedUnits;
-    const workMinutes = input.workMinutesPerBatch == null ? 0 : input.workMinutesPerBatch;
-    const machines = input.machines || Array.from({length: machineCount}, () => ({freeDay: startDay, loadMinute: input.loadMinute || 0}));
+    const processMinutes = input.processDays != null ? processDays * MINUTES_PER_DAY : (input.processMinutes || 0);
+    const agingMinutes = (input.agingDays || 0) * MINUTES_PER_DAY;
+    const harvestAt = awakeAt(startDay * MINUTES_PER_DAY + (input.loadMinute || 0));
+    const machines = input.machines || Array.from({length: machineCount}, () => ({freeAt: null}));
     const finishByDay = {};
     let processedRevenue = 0;
     let rawRevenue = 0;
@@ -261,21 +264,13 @@
     }
 
     for (let batch = 1; batch <= batchesPossible; batch++) {
-      machines.sort((a, b) => {
-        const aFree = a.freeDay == null ? startDay : a.freeDay;
-        const bFree = b.freeDay == null ? startDay : b.freeDay;
-        return aFree - bFree || a.loadMinute - b.loadMinute;
-      });
-      const machine = machines[0];
-      const machineFree = machine.freeDay == null ? startDay : machine.freeDay;
-      let start = Math.max(startDay, machineFree);
-      let loadMinute = start > startDay ? 0 : (machine.freeDay == null ? (input.loadMinute || 0) : machine.loadMinute);
-      if (workMinutes && loadMinute + workMinutes > DAYTIME_MINUTES) {
-        start += 1;
-        loadMinute = 0;
-      }
-      const days = input.processDays != null ? processDays : readyOffsetDays(input.processMinutes || 0, loadMinute);
-      const finish = start + days;
+      const freeAt = (m) => (m.freeAt == null ? harvestAt : Math.max(harvestAt, m.freeAt));
+      const machine = machines.reduce((best, m) => (freeAt(m) < freeAt(best) ? m : best));
+      const startAt = freeAt(machine);
+      const readyAt = input.nextMorning ? (clockDay(startAt) + 1) * MINUTES_PER_DAY : awakeAt(startAt + processMinutes);
+      const finishAt = readyAt + agingMinutes;
+      const start = clockDay(startAt);
+      const finish = clockDay(finishAt);
       const pickup = finish;
       const pay = paymentDay(pickup, saleMode);
       const startEvent = emit(state, {
@@ -310,10 +305,8 @@
       finishByDay[finish] = (finishByDay[finish] || 0) + outputPerBatch;
       processedRevenue += amount;
       lastPaymentDay = Math.max(lastPaymentDay, pay);
-      machineDays += days;
-      machine.freeDay = input.immediateReload === false ? pickup + 1 : pickup;
-      machine.loadMinute = workMinutes ? loadMinute + workMinutes : 0;
-      machine.busyUntil = machine.freeDay;
+      machineDays += (processMinutes + agingMinutes) / MINUTES_PER_DAY;
+      machine.freeAt = input.immediateReload === false ? (pickup + 1) * MINUTES_PER_DAY : finishAt;
     }
 
     function finishedBy(day) {
@@ -395,11 +388,10 @@
       scenarioId: queueInput.scenarioId || crop,
       crop, product: recipe.product, units: physical, count: requested,
       recipeSize: recipe.inputCount, outputPerBatch: recipe.outputCount,
-      machineCount, processDays: recipe.processDays,
+      machineCount, agingDays: recipe.agingDays, nextMorning: recipe.nextMorning,
       processMinutes: recipe.processMinutes, startDay: harvestDay, rawPrice,
       productPrice: recipe.sellPrice, saleMode, quality: recipe.cask ? recipe.caskQuality : 'normal',
       machine, caskQuality: recipe.caskQuality, immediateReload: queueInput.immediateReload !== false,
-      workMinutesPerBatch: queueInput.workMinutesPerBatch == null ? DEFAULT_WORK_MINUTES_PER_BATCH : queueInput.workMinutesPerBatch,
       loadMinute: queueInput.loadMinute || 0,
       machines: pool ? pool.machines : undefined,
       seq: pool ? pool.seq : 0
@@ -441,11 +433,10 @@
       scenarioId: input.scenarioId || crop,
       crop, product: recipe.product, units: physical, count: requested,
       recipeSize: recipe.inputCount, outputPerBatch: recipe.outputCount,
-      machineCount: input.machineCount || 1, processDays: recipe.processDays,
+      machineCount: input.machineCount || 1, agingDays: recipe.agingDays, nextMorning: recipe.nextMorning,
       processMinutes: recipe.processMinutes, startDay: harvestDay, rawPrice,
       productPrice: recipe.sellPrice, saleMode, quality: recipe.cask ? recipe.caskQuality : 'normal',
       machine, caskQuality: recipe.caskQuality, immediateReload: input.immediateReload !== false,
-      workMinutesPerBatch: input.workMinutesPerBatch == null ? DEFAULT_WORK_MINUTES_PER_BATCH : input.workMinutesPerBatch,
       loadMinute: input.loadMinute || 0
     });
 

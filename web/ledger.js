@@ -264,6 +264,7 @@
     const pendingArtisan = [];
     const machinePool = Artisan ? Artisan.createMachinePool(artisanMachines) : null;
     let assignedProcessed = 0;
+    let machineDays = 0;
 
     function spendable() {
       if (unlimited) return Infinity;
@@ -332,6 +333,7 @@
       });
       if (!result.processedUnits) return false;
       assignedProcessed += result.processedUnits;
+      machineDays += result.machineDays;
       const idMap = {};
       result.events.forEach((src, index) => {
         seq += 1;
@@ -660,7 +662,7 @@
       paybackDay, workDays: work.workDays, actionCount: work.actionCount,
       cashShortfall, series: views.graph, calendar: views.calendar, views,
       plantDays: plantDayList, normalUnits: units, goldUnits: 0,
-      unfinishedProcessed, assignedProcessed
+      unfinishedProcessed, assignedProcessed, machineDays
     };
   }
 
