@@ -68,6 +68,17 @@ window.Model = (function () {
     return Processing.plan(crop, optionsFor(crop, s, over), o.processing || s.processing);
   }
 
+  // Vyn läser bara summor per dag, så maskinhändelserna slås ihop. Beloppen är desamma.
+  const quick = (crop, s, over) => ({...optionsFor(crop, s, over), compact: true});
+  function quickPlan(crop, s, over) {
+    const o = over || {};
+    return o.raw ? Ledger.planScenario(crop, quick(crop, s, over)) : Processing.plan(crop, quick(crop, s, over), o.processing || s.processing);
+  }
+
+  const seeking = (s) => s.processing.method === 'best';
+  const goalOf = (s) => (seeking(s) ? s.processing.goal : 'cash');
+  const GOAL_SORT = {cash: 'cash', profit: 'profit', roi: 'roi'};
+
   function growsHere(crop, s) {
     if (!crop.growth || crop.name === 'Mixed Seeds') return false;
     return Economy.canGrowHere(crop, s.season, s.location);
@@ -97,16 +108,21 @@ window.Model = (function () {
     // Motorns ROI och arbetsdagar gäller tills allt är sålt. Tabellen jämför fram till slutdatumet,
     // så båda tas ur samma händelser men bara till och med den dagen.
     const within = p.events.filter((e) => e.day <= s.need);
+    const goal = goalOf(s);
     return {
       name: crop.name, crop, plan: p, made, kind, cash: p.cash, back: p.paybackDay,
       work: Ledger.workFromEvents(within).workDays,
-      roi: Ledger.summarize(within, p.startingCapital).roi, pays: payments(p), bars: growth(p)
+      // I läget Bäst per gröda gäller ROI när allt är sålt, som målet är definierat.
+      roi: seeking(s) ? Processing.score(p, 'roi') : Ledger.summarize(within, p.startingCapital).roi,
+      profit: p.projectedProfit, later: p.paidLater, last: p.completionDay, score: Processing.score(p, goal),
+      pays: payments(p), bars: growth(p)
     };
   }
 
   const SORTS = {
     cash: {dir: -1, of: (e) => e.cash}, back: {dir: 1, of: (e) => e.back},
-    work: {dir: 1, of: (e) => e.work}, roi: {dir: -1, of: (e) => e.roi}
+    work: {dir: 1, of: (e) => e.work}, roi: {dir: -1, of: (e) => e.roi},
+    profit: {dir: -1, of: (e) => e.profit}, later: {dir: -1, of: (e) => e.later}, last: {dir: 1, of: (e) => e.last}
   };
 
   function sortEntries(list, key, flip) {
@@ -119,10 +135,11 @@ window.Model = (function () {
   }
 
   function evaluate(s) {
-    const all = Processing.compare(candidates(s), (crop) => optionsFor(crop, s), s.processing)
+    const all = Processing.compare(candidates(s), (crop) => quick(crop, s), s.processing)
       .map((made) => entry(Economy.cropByName(made.name), made, s));
     return {
-      ranked: sortEntries(all.filter((e) => e.kind === 'ranked'), 'cash'),
+      sort: GOAL_SORT[goalOf(s)],
+      ranked: sortEntries(all.filter((e) => e.kind === 'ranked'), GOAL_SORT[goalOf(s)]),
       unknown: all.filter((e) => e.kind === 'unknown').sort((a, b) => b.plan.revenue - a.plan.revenue),
       late: all.filter((e) => e.kind === 'late')
     };
@@ -131,12 +148,18 @@ window.Model = (function () {
   // Vem som vinner för varje möjligt slutdatum, hopslaget till sträckor.
   function winners(s) {
     const from = s.sow + 1;
-    const pool = candidates(s).map((crop) => ({name: crop.name, series: Ledger.cashByEndDay(plan(crop, s, {need: s.span}), from, s.span)}));
+    const pool = candidates(s).map((crop) => {
+      const opts = quick(crop, s, {need: s.span});
+      const series = seeking(s)
+        ? Processing.bestSeries(crop, opts, s.processing, from, s.span).map((x) => x.value)
+        : Ledger.cashSeries(crop, Processing.ledgerOptions(crop.name, opts, s.processing), from, s.span).map((x) => x.cash);
+      return {name: crop.name, series};
+    });
     const runs = [];
     for (let need = from; need <= s.span; need++) {
       let best = null;
       for (const crop of pool) {
-        const cash = crop.series[need - from].cash;
+        const cash = crop.series[need - from];
         if (cash != null && cash > 0 && (!best || cash > best.cash)) best = {name: crop.name, cash};
       }
       const name = best ? best.name : null;
@@ -180,20 +203,26 @@ window.Model = (function () {
     return out;
   }
 
-  function waiting(crop, s) {
-    const out = [];
+  // Jämförelser runt en vald rad behåller radens metod och antal.
+  const kept = (s, e) => (e && e.made && e.made.fixed) || s.processing;
+  const measure = (s, e) => (e && e.made && e.made.best ? e.made.best.used : goalOf(s));
+
+  function waiting(crop, s, e) {
+    const out = [], processing = kept(s, e), goal = measure(s, e);
     for (let day = 1; day < s.need; day++) {
-      const p = plan(crop, s, {sow: day});
-      out.push({day, cash: p.harvests ? p.cash : null});
+      const p = quickPlan(crop, s, {sow: day, processing});
+      out.push({day, cash: p.harvests ? Processing.score(p, goal) : null});
     }
     return out;
   }
 
   function leverage(crop, s, base) {
     const goldStep = s.capital == null ? 0 : s.capital >= 5000 ? 1000 : s.capital >= 1000 ? 500 : 100;
+    const processing = kept(s, base), goal = measure(s, base);
+    const now = goal === 'cash' ? base.cash : Processing.score(base.plan, goal);
     const gain = (over) => {
-      const p = plan(crop, s, over);
-      return p.cash == null || base.cash == null ? 0 : p.cash - base.cash;
+      const v = Processing.score(quickPlan(crop, s, {...over, processing}), goal);
+      return v == null || now == null ? 0 : v - now;
     };
     return {
       goldStep, gold: goldStep ? gain({capital: s.capital + goldStep}) : 0,
@@ -206,13 +235,39 @@ window.Model = (function () {
   }
 
   // Skillnaden mot rått för varje maskin, med samma maskinpark och samma andel.
-  function machineEffects(crop, s) {
-    const raw = plan(crop, s, {raw: true}).cash;
-    const out = {};
+  function machineEffects(crop, s, e) {
+    const made = e && e.made, goal = measure(s, e), out = {};
+    if (made && made.best) {
+      const b = made.best, raw = Processing.score(b.raw, goal);
+      for (const c of machineChoices(crop, s)) {
+        const t = b.tested.find((x) => x.method === c.id);
+        out[c.id] = c.missing.length ? null : t && t.value != null && raw != null ? t.value - raw : 0;
+      }
+      return out;
+    }
+    const raw = Processing.score(quickPlan(crop, s, {raw: true}), goal);
     for (const c of machineChoices(crop, s)) {
-      out[c.id] = c.missing.length ? null : plan(crop, s, {processing: Processing.preview(s.processing, crop.name, c.id)}).cash - raw;
+      out[c.id] = c.missing.length ? null : Processing.score(quickPlan(crop, s, {processing: Processing.preview(s.processing, crop.name, c.id)}), goal) - raw;
     }
     return out;
+  }
+
+  // Besked när ingen rad kan utses till bästa val. Gratis frön kan ge vinst fast ROI saknas.
+  function noLeader(ranked, s) {
+    const free = ranked.filter((e) => e.score == null && e.profit > 0).sort((a, b) => b.profit - a.profit);
+    if (free.length) {
+      return {title: 'Ingen ROI att jämföra', short: 'Ingen ROI att jämföra',
+        text: free.map((e) => e.name).join(', ') + ' ger vinst, men fröna är gratis så ROI är odefinierad. Välj raden för att se planen, eller byt mål till slutlig vinst.'};
+    }
+    return {title: 'Köp inget i dag', short: 'Inget ger vinst',
+      text: 'Inga frön ger vinst mellan ' + dayLabel(s.sow, s) + ' och ' + dayLabel(s.need, s) + '.'};
+  }
+
+  function limits(e, s) { return Processing.limits(e.plan, optionsFor(e.crop, s)); }
+  function workload(e) { return Processing.workload(e.plan); }
+  function firstHarvest(crop, s) {
+    const p = quickPlan(crop, s, {need: s.span, raw: seeking(s)});
+    return p.harvests ? p.calendarDays[0] : null;
   }
 
   function moreMachines(e, s) {
@@ -226,11 +281,12 @@ window.Model = (function () {
   // Hur många av raderna som förädlas och hur många som säljs råa trots valet.
   function processingSummary(entries) {
     const count = (status) => entries.filter((e) => e.made.status === status).length;
-    return {processed: count('processed'), noRecipe: count('noRecipe'), noCapacity: count('noCapacity'), other: count('tooFew') + count('noShare')};
+    return {processed: count('processed'), noRecipe: count('noRecipe'), noCapacity: count('noCapacity'), other: count('tooFew') + count('noShare'),
+      raw: count('raw'), limited: entries.filter((e) => e.made.best && !e.made.best.exhaustive).length};
   }
 
   function processingEffect(crop, s, made) {
-    const raw = plan(crop, s, {raw: true});
+    const raw = made ? quickPlan(crop, s, {raw: true}) : plan(crop, s, {raw: true});
     made = made || plan(crop, s);
     const end = Math.max(s.need, raw.completionDay || 0, made.completionDay || 0);
     const a = balances(raw, s.sow, end), b = balances(made, s.sow, end);
@@ -295,7 +351,7 @@ window.Model = (function () {
 
   return {
     SEASONS, SHOPS, MACHINES, Economy, Ledger, Processing, initialState, machineEffects, moreMachines, processingActive, processingSummary, plan, evaluate, winners, sortEntries, balances, inSoil,
-    waiting, leverage, machineChoices, processingEffect, afterNeed, dayLabel, fertilizerState, foodRows,
+    noLeader, seeking, goalOf, goalSort: (s) => GOAL_SORT[goalOf(s)], measure, limits, workload, firstHarvest, waiting, leverage, machineChoices, processingEffect, afterNeed, dayLabel, fertilizerState, foodRows,
     crop: (name) => Economy.cropByName(name)
   };
 })();

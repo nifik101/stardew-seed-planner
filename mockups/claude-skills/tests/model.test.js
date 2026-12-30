@@ -128,3 +128,78 @@ test('C2: datum efter ett årsskifte visar året', () => {
   assert.equal(Model.dayLabel(100, spring), 'vinter 16');
   assert.equal(Model.dayLabel(90, summer), 'vår 6 år 2');
 });
+
+test('C2: bandet stämmer med Speed-Gro i växthuset, både rått och med Dehydrator', () => {
+  const state = {...spring, capital: 50000, tiles: 60, location: 'greenhouse', span: 56, need: 56, fertilizer: 'speed',
+    shops: {...spring.shops, oasis: true}};
+  for (const [method, name, cash] of [['dehydrator', 'Cranberry', 36669], ['raw', 'Starfruit', 36000]]) {
+    const s = {...state, processing: P.create({method, machines: {dehydrator: 5}})};
+    const runs = Model.winners(s);
+    assert.equal(runs.find((r) => r.from <= 26 && r.to >= 26).name, name);
+    const top = Model.evaluate({...s, need: 26}).ranked[0];
+    assert.deepEqual([top.name, top.cash], [name, cash]);
+    for (const r of runs.filter((x) => x.name)) assert.equal(Model.evaluate({...s, need: r.to}).ranked[0].name, r.name, 'dag ' + r.to);
+  }
+});
+
+test('C2: Bäst per gröda rangordnar efter målet och bandet följer med', () => {
+  const field = {cash: 'cash', profit: 'projectedProfit', roi: 'roi'};
+  for (const goal of ['cash', 'profit', 'roi']) {
+    const state = {...summer, tiles: 20, processing: P.create({method: 'best', goal, machines: fleet})};
+    const {ranked, sort} = Model.evaluate(state);
+    assert.equal(sort, goal);
+    const values = plain(ranked.map((e) => e.plan[field[goal]]));
+    assert.deepEqual(values, values.slice().sort((a, b) => b - a));
+    const top = ranked[0];
+    const direct = Model.Ledger.planScenario(top.crop, {
+      group: 'U', day: 1, year: 1, period: 'season', horizonDays: 28, capital: 6000, maxTiles: 20, desired: 20,
+      location: 'farm', shops: ['pierre', 'joja'], source: 'all', qualityMode: 'normal', quality: 0, sellMethod: 'direct', reinvest: true,
+      artisanMachine: top.made.method, artisanMachines: fleet[top.made.method], artisanKegs: fleet.keg, artisanCask: 'gold', processCount: top.made.count
+    });
+    assert.equal(top.score, direct[field[goal]]);
+    assert.deepEqual([top.later, top.last, top.profit], [direct.paidLater, direct.completionDay, direct.projectedProfit]);
+    const effects = Model.machineEffects(top.crop, state, top);
+    assert.equal(effects[top.made.method], top.made.best.gain);
+    assert.equal(Model.waiting(top.crop, state, top)[0].cash, top.score);
+    for (const r of Model.winners(state).filter((x) => x.name)) {
+      assert.equal(Model.evaluate({...state, need: r.to}).ranked[0].name, r.name, goal + ' dag ' + r.to);
+    }
+  }
+});
+
+test('C2: odefinierad ROI hamnar sist och okänd kostnad rangordnas inte', () => {
+  const state = {...spring, gift: true, tiles: 15, once: true, processing: P.create({method: 'best', goal: 'roi', machines: fleet})};
+  const {ranked, unknown} = Model.evaluate(state);
+  const last = ranked[ranked.length - 1];
+  assert.deepEqual([last.name, last.roi, last.score], ['Parsnip', null, null]);
+  assert.ok(unknown.length > 0);
+  assert.ok(unknown.every((e) => e.score == null && e.made.method === 'raw'));
+  assert.ok(Model.winners(state).every((r) => r.name !== 'Parsnip'));
+});
+
+test('C2: begränsningar och arbetsinsats kommer från motorn', () => {
+  const state = {...summer, capital: 600, processing: P.create({method: 'keg', machines: {keg: 2}})};
+  const hops = Model.evaluate(state).ranked.find((e) => e.name === 'Hops');
+  assert.deepEqual(plain(Model.limits(hops, state).map((l) => l.kind)), ['capital', 'time', 'queue']);
+  const w = Model.workload(hops);
+  assert.deepEqual(plain(w.plant), {occasions: 1, units: 10});
+  assert.deepEqual(plain(w.harvest), {occasions: 17, units: 170});
+  assert.equal(w.workDays, hops.work);
+  assert.deepEqual(plain(w), plain(P.workload(Model.plan(hops.crop, state))));
+});
+
+test('C2: bara gratis frön med målet ROI beskrivs inte som att inget ger vinst', () => {
+  const state = {...spring, capital: 0, tiles: 60, berrySeeds: 60, processing: P.create({method: 'best', goal: 'roi', machines: fleet})};
+  const {ranked} = Model.evaluate(state);
+  assert.deepEqual(plain(ranked.map((e) => [e.name, e.score])), [['Strawberry', null]]);
+  assert.ok(ranked[0].profit > 0);
+  const none = Model.noLeader(ranked, state);
+  assert.equal(none.title, 'Ingen ROI att jämföra');
+  assert.match(none.text, /^Strawberry ger vinst/);
+  assert.doesNotMatch(none.text + none.short, /ger vinst mellan|Inget ger vinst/);
+
+  const loss = {...spring, capital: 100000, tiles: 60, processing: P.create({method: 'keg', machines: {keg: 1}})};
+  const losing = Model.evaluate(loss).ranked.filter((e) => e.score <= 0);
+  assert.ok(losing.length);
+  assert.equal(Model.noLeader(losing, loss).title, 'Köp inget i dag');
+});

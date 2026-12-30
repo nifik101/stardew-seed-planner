@@ -50,5 +50,13 @@ T1–T4 körs med `node --test tests/economy.test.js`. T5–T6 körs med `node -
 | G4 | 25 % Potato med 1 000 g och 5 000 g | 5 av 20 och 25 av 100 förädlas. |
 | G5 | Egna radval följt av nytt gemensamt val | Alla rader följer det nya valet. |
 | G6 | 17 Melon, en Dehydrator | 15 förädlas i 3 satser, 2 säljs råa. Två satser köar, som längst 2 dagar. |
+| B1 | Bäst per gröda, 4 Potato, en Preserves Jar, slut dag 8 | Rått vinner med 120 g. |
+| B2 | Samma, slut dag 20 | Alla 4 förädlas: 640 g, 520 g mer än rått, sista betalning dag 17. |
+| B3 | Samma, slut dag 12 | 2 av 4 förädlas: 380 g. |
+| B4 | Samma, slut dag 11, 1 respektive 4 Keg | 1 i Preserves Jar (250 g), sedan 4 i Keg (520 g). |
+| B5 | 4 Potato, slut dag 8, mål slutlig vinst eller ROI | Alla 4 förädlas. −200 g dag 8, 840 g senare, slutlig vinst 640 g, ROI 320 %. |
+| B6 | Gratis Parsnip-frön och okänd kostnad | ROI odefinierad. Okänd kostnad rangordnas inte. |
+| B7 | Vår, 50 000 g, 60 rutor, växthus, Oasis, Speed-Gro | Bandet dag 26 visar Cranberry 36 669 g med Dehydrator och Starfruit 36 000 g rått. |
+| B8 | 4 Potato, två Preserves Jar, slut dag 10 | 3 arbetsdagar. Laddning 2 tillfällen och 4 satser, hämtning 1 tillfälle och 2 satser. |
 
 Kontrollera även att varje skördad enhet redovisas exakt en gång, att kassan aldrig finansierar köp med framtida intäkter och att slutsaldo = startkapital + inbetalningar − utbetalningar. Sannolikhetsvägda enheter får inte planteras eller bearbetas som fysiska bråkdelar.
