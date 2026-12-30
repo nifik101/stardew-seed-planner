@@ -11,7 +11,8 @@ Reproducerat via `Ledger.planScenario` mot `main` a2482f5.
 - Cactus Fruit växer bara i växthus och på Ginger Island. Sweet Gem Berry får ingen Tiller-bonus och kan inte förädlas. Egg Festival säljer bara på våren, även för växthusodling. Eget lager fungerar som förut.
 - Artisan-bonusen avrundas med heltal: Potato Juice 252 g, Dried Starfruit 7 910 g. Artisan går nu att välja i `web/index.html`. Perioder över 400 dagar avvisas med en förklaring.
 - 1 Unmilled Rice i Keg ger 1 Juice på 6 000 minuter för 67 g, 93 g med Artisan (tidigare 2 Vinegar för 200 g).
-- **Status 2026-12-30** · `node --test tests/issue9.test.js`: 21 tester, 0 fel. Hela sviten `node --test`: 200 tester, 0 fel. Sites är oförändrad.
+- `unfinishedProcessed` räknar råvaror även för recept som tar fem, alltså Dehydrator och Coffee.
+- **Status 2026-12-30** · `node --test tests/issue9.test.js`: 24 tester, 0 fel. Hela sviten `node --test`: 203 tester, 0 fel. Sites är oförändrad.
 - **Kvar** · Cask-kedjan delar en maskinplats för Keg och Cask (#10). `web/app.js` byter tyst maskin när recept saknas (#10). Oasis och Traveling Cart väntar.
 
 ## Tillgänglighet för gödsel och år 2-frön

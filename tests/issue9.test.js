@@ -183,3 +183,36 @@ describe('Unmilled Rice in a Keg', () => {
     assert.equal(plan('Unmilled Rice', {...rice, farming: 10, profession10: 'artisan'}).revenue, 93);
   });
 });
+
+describe('unfinished processing counts ingredients', () => {
+  const dry = {group: 'U', year: 1, capital: 10000, desired: 5, maxTiles: 5, shops: ['oasis'],
+    processPercent: 100, artisanMachine: 'dehydrator', artisanMachines: 1};
+
+  it('five Starfruit are unfinished until the Dried Fruit is ready', () => {
+    const before = plan('Starfruit', {...dry, horizonDays: 14});
+    assert.equal(before.unfinishedProcessed, 5);
+    assert.equal(before.cash, -2000);
+    const after = plan('Starfruit', {...dry, horizonDays: 15});
+    assert.equal(after.unfinishedProcessed, 0);
+    assert.equal(after.paidWithinPeriod, 5650);
+    assert.equal(after.cash, 3650);
+  });
+
+  it('two finished batches leave nothing unfinished', () => {
+    const r = plan('Starfruit', {...dry, horizonDays: 28});
+    assert.deepEqual(days(r, 'processFinish'), [15, 28]);
+    assert.equal(r.unfinishedProcessed, 0);
+    assert.equal(r.cash, 7300);
+  });
+
+  it('Coffee counts five beans per unfinished batch', () => {
+    // 15 plants give 60 beans on day 11, which is 12 batches. Nine finish that day.
+    const coffee = {period: 'first', desired: 15, processPercent: 100, artisanMachine: 'keg'};
+    const before = plan('Coffee Bean', {...coffee, horizonDays: 11});
+    assert.equal(before.unfinishedProcessed, 15);
+    const after = plan('Coffee Bean', {...coffee, horizonDays: 12});
+    assert.equal(after.unfinishedProcessed, 0);
+    assert.equal(after.paidWithinPeriod, 1350);
+    assert.equal(after.paidLater, 450);
+  });
+});

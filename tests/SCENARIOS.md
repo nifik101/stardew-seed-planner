@@ -43,5 +43,6 @@ T1–T4 körs med `node --test tests/economy.test.js`. T5–T6 körs med `node -
 | M5 | Artisan: Potato Juice och Dried Starfruit | 252 g och 7 910 g. |
 | M6 | Horisont 400 respektive 401 dagar | 400 räknas klart. 401 avvisas med förklaring. |
 | M7 | 1 Unmilled Rice år 2, skörd dag 9, en Keg | 1 Juice dag 13 för 67 g, 93 g med Artisan. |
+| M8 | 5 Starfruit, sommar dag 1, 10 000 g, en Dehydrator | 5 ofärdiga råvaror dag 14, 0 dag 15 och netto 3 650 g. |
 
 Kontrollera även att varje skördad enhet redovisas exakt en gång, att kassan aldrig finansierar köp med framtida intäkter och att slutsaldo = startkapital + inbetalningar − utbetalningar. Sannolikhetsvägda enheter får inte planteras eller bearbetas som fysiska bråkdelar.

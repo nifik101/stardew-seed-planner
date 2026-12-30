@@ -153,6 +153,7 @@ Spelversion 1.6.
 | Egg Festival hålls vår dag 13 | https://stardewvalleywiki.com/Egg_Festival | Köp antas bara i planer som startar på våren senast dag 13. Planer väntar inte in nästa års festival |
 | Artisan +40 %, avrundat nedåt: Potato Juice 252 g, Dried Starfruit 7 910 g | https://stardewvalleywiki.com/Potato, https://stardewvalleywiki.com/Starfruit | Räknas som floor(pris × 14 / 10). Lagrad produkt avrundas först för kvalitet |
 | 1 Unmilled Rice i Keg → 1 Juice, 6 000 min, 67 g (93 g med Artisan) | https://stardewvalleywiki.com/Unmilled_Rice, https://stardewvalleywiki.com/Keg, https://stardewvalleywiki.com/Vinegar | Vinegar kräver malen Rice. Mill stöds inte |
+| Ofärdig förädling vid periodens slut | Kalkylregel i `web/ledger.js` | Räknas i råvaror, så en ofärdig sats Dried Fruit eller Coffee är 5 |
 | Perioder över 400 dagar | Kalkylgräns i `web/ledger.js` | Avvisas. Betalningar efter periodens slut redovisas ändå |
 
 ## Speldata

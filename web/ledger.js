@@ -621,9 +621,11 @@
     }
     const moneyLeft = startingCapital == null || firstCycleCost == null ? null : startingCapital - firstCycleCost;
     const unknownCost = events.some((e) => e.amount == null);
+    // Count ingredients on both sides: five fruit give one Dried Fruit.
+    const inputByStart = new Map(events.filter((e) => e.eventType === 'processStart').map((e) => [e.id, e.quantity]));
     const finishedProcessed = events
       .filter((e) => e.eventType === 'processFinish' && e.day <= periodEnd)
-      .reduce((sum, e) => sum + e.quantity, 0);
+      .reduce((sum, e) => sum + (inputByStart.get(e.dependencies[0]) || 0), 0);
     const unfinishedProcessed = Math.max(0, assignedProcessed - finishedProcessed);
     const revenue = harvests ? totals.inflows : null;
     const cost = !harvests || unknownCost ? null : totals.outflows;
