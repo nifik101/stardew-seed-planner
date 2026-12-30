@@ -27,7 +27,7 @@
   const FRUITS = new Set([
     'Ancient Fruit', 'Blueberry', 'Cactus Fruit', 'Cranberry', 'Grape', 'Hot Pepper',
     'Melon', 'Pineapple', 'Powdermelon', 'Qi Fruit', 'Rhubarb', 'Starfruit',
-    'Strawberry', 'Sweet Gem Berry'
+    'Strawberry'
   ]);
   const VEGETABLES = new Set([
     'Amaranth', 'Artichoke', 'Beet', 'Bok Choy', 'Broccoli', 'Carrot', 'Cauliflower',
@@ -35,7 +35,7 @@
     'Pumpkin', 'Radish', 'Red Cabbage', 'Summer Squash', 'Taro Root', 'Tea Leaves',
     'Tomato', 'Unmilled Rice', 'Wheat', 'Yam'
   ]);
-  const NO_TILLER = new Set(['Coffee Bean']);
+  const NO_TILLER = new Set(['Coffee Bean', 'Sweet Gem Berry']);
   const CASK_PRODUCTS = {
     Wine: {silver: 14, gold: 28, iridium: 56},
     Beer: {silver: 7, gold: 14, iridium: 28},
@@ -56,7 +56,8 @@
   function applyArtisan(price, artisanBonus, opts) {
     if (!artisanBonus) return price;
     if (!opts || opts.profession10 !== 'artisan' || (opts.farming || 0) < 10) return price;
-    return Math.floor(price * 1.4);
+    // Integer arithmetic: 180 * 1.4 is 251.99999999999997 in floating point.
+    return Math.floor(price * 14 / 10);
   }
 
   // Machine clock in minutes since 06:00 on day 0. The player is awake for the first

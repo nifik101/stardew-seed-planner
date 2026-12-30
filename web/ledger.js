@@ -25,6 +25,8 @@
     return 0;
   }
 
+  const MAX_PERIOD_DAYS = 400;
+
   function isUnknownFertilizer(event) {
     return event.eventType === 'fertilize' && event.amount == null;
   }
@@ -541,12 +543,14 @@
       source: 'profile', destination: 'wallet', dependencies: []
     });
 
-    if (!crop.growth || crop.name === 'Mixed Seeds') {
+    if (periodEnd - startDay + 1 > MAX_PERIOD_DAYS) {
+      skipReason = 'Perioden är för lång. Kalkylen stöder högst ' + MAX_PERIOD_DAYS + ' dagar.';
+    } else if (!crop.growth || crop.name === 'Mixed Seeds') {
       skipReason = 'Ingen definierad skörd för den här grödan.';
     } else if (!Economy.canGrowHere(crop, group, location)) {
-      skipReason = 'Grödan växer inte under vald säsong på gården.';
+      skipReason = Economy.cannotGrowReason(crop);
     } else if (Economy.eggPurchaseMissed(crop, {...opts, day: startDay, group}, remainingGift)) {
-      skipReason = 'Inga jordgubbsfrön. Egg Festival var dag 13.';
+      skipReason = Economy.eggMissedReason(group);
     } else if (!Economy.canAcquireSeeds(crop, {...opts, day: startDay, group}, remainingGift).ok) {
       skipReason = Economy.canAcquireSeeds(crop, {...opts, day: startDay, group}, remainingGift).reason;
     } else if (!Economy.harvestOffsets(crop, group, firstPlantDay, period, {...opts, location, day: firstPlantDay, startDay, growthDays: growthDaysOn(firstPlantDay), group}).length) {
@@ -555,7 +559,7 @@
 
     let day = startDay;
     let guard = 0;
-    while ((day <= loopEnd || pendingPayments.length || pendingArtisan.length) && guard < 400) {
+    while ((day <= loopEnd || pendingPayments.length || pendingArtisan.length) && guard < MAX_PERIOD_DAYS) {
       guard += 1;
       collectDuePayments(day);
       flushArtisan(day);

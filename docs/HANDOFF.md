@@ -1,6 +1,6 @@
 # Överlämning till Cursor och Codex
 
-Läs AGENTS.md och Aktuellt i docs/PLAN.md på den gren som ska granskas. Kontrollera bas och senaste commit innan du börjar. Nästa uppgift är enbart [fas 5A – mockups av Crops](DESIGN.md). Vänta med ändringar i web/ tills Jonas valt layout. Behåll fungerande indata, sorterbara kolumner, kassaflöde, kalender och Food & Energy.
+Läs AGENTS.md och Aktuellt i docs/PLAN.md på den gren som ska granskas. Kontrollera bas och senaste commit innan du börjar. Arbetsordningen i [ärende 9](https://github.com/nifik101/stardew-seed-planner/issues/9) ersätter äldre instruktioner om fler designkoncept. C2 (Såfönstret, PR #7) är vald funktionsbas. Efter rättelserna i #9 följer [#10](https://github.com/nifik101/stardew-seed-planner/issues/10) och [#11](https://github.com/nifik101/stardew-seed-planner/issues/11), sedan Jonas praktiska test. En agent åt gången ändrar motorn. Behåll fungerande indata, sorterbara kolumner, kassaflöde, kalender och Food & Energy.
 
 ## Kod och tester
 
@@ -11,4 +11,4 @@ Läs AGENTS.md och Aktuellt i docs/PLAN.md på den gren som ska granskas. Kontro
 
 ## Suggested skills
 
-Använd tdd för regler, diagnosing-bugs vid avvikelser och playwright-cli för gränssnittet om de finns. Design-taste-frontend kan användas i fas 5.
+Använd tdd för regler, diagnosing-bugs vid avvikelser och playwright-cli för gränssnittet om de finns.

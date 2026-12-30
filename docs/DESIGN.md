@@ -32,7 +32,7 @@ Behåll samma färger, typografi, innehåll, startdata och sortering i alla tre.
 
 ### Gemensam kontroll
 
-Använd samma underlag från `Ledger.planScenario` som applikationen använder. Förberäknade exempel från motorn går bra. Läs `tests/period.test.js`. Använd vår dag 1–28, 5 000 g, 15 rutor, 15 önskade plantor, Pierre, normal kvalitet, direktbetalning, återinvestering och en Preserves Jar. Vid 100 % Potato ska nuvarande modell visa **−900 g under våren**, **4 100 g i saldo dag 28**, **10 500 g senare** och **9 600 g i slutvinst**. Kontrollera även att 50 % av 20 skördade enheter motsvarar 10.
+Använd samma underlag från `Ledger.planScenario` som applikationen använder. Förberäknade exempel från motorn går bra. Läs `tests/period.test.js`. Använd vår dag 1–28, 5 000 g, 15 rutor, 15 önskade plantor, Pierre, normal kvalitet, direktbetalning, återinvestering och en Preserves Jar. Vid 100 % Potato ska nuvarande modell visa **−1 320 g under våren**, **3 680 g i saldo dag 28**, **10 920 g senare** och **9 600 g i slutvinst**. Kontrollera även att 50 % av 20 skördade enheter motsvarar 10.
 
 Kontrollera rätt branch i webbläsaren. Visa varje layout på laptop och med vald gröda. Kontrollera även mobil, halv skärmbredd och bred skärm. Kontrollera läsbarhet, tangentbord och att tabell, kort och graf visar samma belopp. Beskriv vad som faktiskt har testats.
 

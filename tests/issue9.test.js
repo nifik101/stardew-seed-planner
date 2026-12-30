@@ -77,3 +77,93 @@ describe('night boundary', () => {
     assert.equal(plan('Potato', {...jar, period: 'first', processCount: 4}).machineDays, 10);
   });
 });
+
+describe('crop rules', () => {
+  it('Cactus Fruit does not grow outdoors on the farm', () => {
+    for (const group of 'SUFW') {
+      const r = plan('Cactus Fruit', {group, location: 'farm'});
+      assert.equal(r.harvests, 0);
+      assert.equal(r.cost, null);
+      assert.match(r.skipReason, /växthus/);
+    }
+  });
+
+  it('Cactus Fruit grows in the greenhouse and on Ginger Island', () => {
+    for (const location of ['greenhouse', 'island']) {
+      const r = plan('Cactus Fruit', {location});
+      assert.deepEqual(r.calendarDays, [13, 16, 19, 22, 25, 28]);
+      assert.equal(r.revenue, 450);
+    }
+  });
+
+  it('Sweet Gem Berry gets no Tiller bonus', () => {
+    const r = plan('Sweet Gem Berry', {group: 'F', farming: 5, profession5: 'tiller'});
+    assert.equal(r.revenue, 3000);
+  });
+
+  it('Sweet Gem Berry is sold raw whatever machine is chosen', () => {
+    for (const artisanMachine of ['preservesJar', 'keg', 'dehydrator', 'cask']) {
+      const r = plan('Sweet Gem Berry', {group: 'F', desired: 5, processPercent: 100, artisanMachine});
+      assert.deepEqual(days(r, 'processStart'), []);
+      assert.equal(r.revenue, 15000);
+    }
+  });
+});
+
+describe('Egg Festival in the greenhouse', () => {
+  const berry = {location: 'greenhouse', desired: 5, horizonDays: 56};
+
+  it('buys on spring day 13', () => {
+    const r = plan('Strawberry', berry);
+    assert.deepEqual(days(r, 'purchase'), [13]);
+    assert.equal(r.cost, 500);
+  });
+
+  it('buys nothing in other seasons', () => {
+    for (const group of 'UFW') {
+      for (const source of ['all', 'egg']) {
+        const r = plan('Strawberry', {...berry, group, source});
+        assert.deepEqual(days(r, 'purchase'), []);
+        assert.equal(r.harvests, 0);
+        assert.match(r.skipReason, /Egg Festival/);
+      }
+    }
+  });
+
+  it('owned seeds can be planted in any season', () => {
+    const r = plan('Strawberry', {...berry, group: 'F', seedInventory: 5});
+    assert.deepEqual(r.plantDays, [1]);
+    assert.equal(r.cost, 0);
+    assert.equal(r.calendarDays[0], 9);
+  });
+});
+
+describe('Artisan rounding', () => {
+  const artisan = {period: 'first', farming: 10, profession5: 'tiller', profession10: 'artisan', processPercent: 100};
+
+  it('Potato Juice sells for 252 g', () => {
+    assert.equal(plan('Potato', {...artisan, artisanMachine: 'keg'}).revenue, 252);
+  });
+
+  it('Dried Starfruit sells for 7 910 g', () => {
+    assert.equal(plan('Starfruit', {...artisan, group: 'U', desired: 5, artisanMachine: 'dehydrator'}).revenue, 7910);
+  });
+});
+
+describe('period length', () => {
+  const long = {location: 'greenhouse'};
+
+  it('a 400-day period is calculated to the end', () => {
+    // Parsnip every 4 days from day 1: the 99th harvest is on day 397.
+    const r = plan('Parsnip', {...long, horizonDays: 400});
+    assert.equal(r.harvests, 99);
+    assert.equal(r.calendarDays[98], 397);
+  });
+
+  it('a longer period is rejected with a reason', () => {
+    const r = plan('Parsnip', {...long, horizonDays: 401});
+    assert.equal(r.harvests, 0);
+    assert.equal(r.cash, null);
+    assert.match(r.skipReason, /högst 400 dagar/);
+  });
+});
