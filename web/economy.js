@@ -188,6 +188,9 @@
 
   const STARTING_PARSNIP_SEEDS = 15;
   const STRAWBERRY_EGG_DAY = 13;
+  // Pierre and Night Market sell these only from year 2. Checked 2026-12-29, version 1.6.
+  // Sources: Garlic Seeds, Rice Shoot, Red Cabbage Seeds, Artichoke Seeds, Pierre's General Store, Night Market.
+  const YEAR2_SHOP_SEEDS = new Set(['Garlic', 'Red Cabbage', 'Artichoke', 'Unmilled Rice']);
 
   // DaysInPhase from Stardew Valley Wiki crop stage tables, checked 2026-12-29, version 1.6.
   // Speed-Gro shortens these phases via HoeDirt.applySpeedIncreases. Regrowth is unchanged.
@@ -317,6 +320,28 @@
     return day <= STRAWBERRY_EGG_DAY;
   }
 
+  function scenarioYear(opts) {
+    return opts && opts.year != null ? opts.year : 1;
+  }
+
+  function year2ShopSeedLocked(crop, opts) {
+    return YEAR2_SHOP_SEEDS.has(crop.name) && scenarioYear(opts) < 2;
+  }
+
+  function shopSellsSeed(crop, shop, opts) {
+    if (!year2ShopSeedLocked(crop, opts)) return true;
+    return shop !== 'pierre' && shop !== 'night';
+  }
+
+  function year2GoldPurchaseBlocked(crop, opts, remainingOwned) {
+    if (!year2ShopSeedLocked(crop, opts)) return false;
+    if (remainingOwned > 0) return false;
+    const source = (opts && opts.source) || 'all';
+    if (source === 'all' || purchaseShops.includes(source)) return true;
+    if (Array.isArray(opts && opts.shops) && opts.shops.some((shop) => purchaseShops.includes(shop))) return true;
+    return false;
+  }
+
   function selectSeedOffer(crop, opts) {
     const source = opts.source || 'all';
     const day = opts.day == null ? 1 : opts.day;
@@ -335,6 +360,10 @@
     for (const shop of shops) {
       const price = crop.offers[shop];
       if (price == null) continue;
+      if (!shopSellsSeed(crop, shop, opts)) {
+        notes.push(crop.name + ' säljs hos den butiken från år 2.');
+        continue;
+      }
       if (shop === 'egg' && crop.name === 'Strawberry' && !eggShopOpen(day) && !ownedSeeds) {
         notes.push('Egg Festival (dag 13) har passerat. Inget fler köp den säsongen.');
         continue;
@@ -382,6 +411,9 @@
     if (eggPurchaseMissed(crop, opts, remaining)) {
       return {ok: false, reason: 'Inga jordgubbsfrön. Egg Festival var dag 13.'};
     }
+    if (year2GoldPurchaseBlocked(crop, opts, remaining)) {
+      return {ok: false, reason: crop.name + ' säljs hos Pierre från år 2.'};
+    }
     const offer = selectSeedOffer(crop, {...opts, remainingOwned: remaining});
     if (offer.costKind === 'purchase') return {ok: true, reason: null};
     const startedWithStock = ownedSeedCount(crop, {...opts, remainingOwned: undefined}) > 0;
@@ -414,8 +446,24 @@
       return {plantedNow: 0, giftUsed: 0, paidNow: 0, blocked: true, reason: input.blockReason || 'Ingen giltig frökälla eller mer lager.'};
     }
 
+    const fertilizedTiles = Math.max(0, input.fertilizedTiles || 0);
+
     let affordable = plants;
-    if (paidPrice == null && remainingGift > 0) {
+    if (fertilizedTiles > 0 && !unlimited && fertUnit > 0
+      && (remainingGift > 0 || paidPrice != null || costKind === 'unknown')) {
+      // Tiles that still hold fertilizer only cost the seed.
+      const limit = paidPrice == null && remainingGift > 0 ? Math.min(plants, remainingGift) : plants;
+      const seedPrice = paidPrice || 0;
+      const costOf = (n) => Math.max(0, n - remainingGift) * seedPrice + Math.max(0, n - fertilizedTiles) * fertUnit;
+      let low = 0;
+      let high = limit;
+      while (low < high) {
+        const mid = Math.ceil((low + high) / 2);
+        if (costOf(mid) <= spendable + 1e-9) low = mid;
+        else high = mid - 1;
+      }
+      affordable = low;
+    } else if (paidPrice == null && remainingGift > 0) {
       affordable = Math.min(plants, remainingGift);
       if (!unlimited && fertUnit != null && fertUnit > 0) affordable = Math.min(affordable, Math.floor(spendable / fertUnit));
     } else if (paidPrice != null) {
@@ -629,6 +677,69 @@
     return {id, cost, kind: 'purchase', available: true, shop, note: def.label + ' ' + cost + ' g.'};
   }
 
+  function fertilizerUnitCost(fert) {
+    if (!fert.available) return 0;
+    return fert.kind === 'unknown' ? null : (fert.cost || 0);
+  }
+
+  function fertilizerLevel(fert) {
+    const def = fertilizerDefs[fert.id];
+    return fert.available && def && def.kind === 'quality' ? def.level : 0;
+  }
+
+  // Only fertilizer sold from spring day 15 of year 1 can become buyable later in a plan.
+  function laterFertilizerNote(fert, day, unit) {
+    return fertilizerDefs[fert.id].label + ' säljs från vår dag 15 år 1. Planen köper gödseln från dag ' + day
+      + ' för ' + unit + ' g/st. Tidigare sådd sker utan gödsel, och växttiden gäller första sådden.';
+  }
+
+  // Tracks which tiles still hold fertilizer between plantings of one plan.
+  // Fertilizer lasts all season. Outdoors it is lost at a season change, except under a
+  // planted crop that survives into the new season. Greenhouse and island keep it.
+  function createFertilizedSoil(crop, group, opts) {
+    const location = opts.location || 'farm';
+    const seasonOf = (day) => Math.floor((day - 1) / 28);
+    let tiles = 0;
+    let planted = 0;
+    let plantedOn = null;
+    let harvestedOn = null;
+
+    function remainingOn(day) {
+      if (!tiles || location !== 'farm') return tiles;
+      const from = seasonOf(plantedOn);
+      const to = seasonOf(day);
+      if (to <= from) return tiles;
+      for (let season = from + 1; season <= to; season++) {
+        const firstDay = season * 28 + 1;
+        if (harvestedOn < firstDay || !survivesFarmDay(crop, group, firstDay)) return 0;
+      }
+      return Math.min(tiles, planted);
+    }
+
+    function on(day) {
+      const fert = fertilizerOffer({...opts, group, day});
+      const usable = !!fert.available && fert.id !== 'none';
+      return {
+        fert, usable, fertUnit: fertilizerUnitCost(fert), fertLevel: fertilizerLevel(fert),
+        fertilizedTiles: usable ? remainingOn(day) : 0,
+        growthDays: boostedGrowthDays(crop, fert.available ? opts : {...opts, fertilizer: 'none'})
+      };
+    }
+
+    // Returns the number of tiles that need new fertilizer for this planting.
+    function plant(day, count, harvestDay) {
+      const state = on(day);
+      const added = state.usable ? Math.max(0, count - state.fertilizedTiles) : 0;
+      tiles = state.usable ? Math.max(state.fertilizedTiles, count) : 0;
+      planted = count;
+      plantedOn = day;
+      harvestedOn = harvestDay;
+      return added;
+    }
+
+    return {on, plant};
+  }
+
   function allocatePlants(input) {
     const desired = input.desired == null ? 0 : input.desired;
     const maxTiles = input.maxTiles == null ? null : input.maxTiles;
@@ -748,21 +859,21 @@
     const outcome = opts.outcome || 'base';
     const location = opts.location || 'farm';
     const offer = selectSeedOffer(crop, {...opts, day});
-    const fert = fertilizerOffer({...opts, group, day});
-    const fertLevel = fert.available && fertilizerDefs[fert.id] && fertilizerDefs[fert.id].kind === 'quality' ? fertilizerDefs[fert.id].level : 0;
-    const growthDays = boostedGrowthDays(crop, fert.available ? opts : {...opts, fertilizer: 'none'});
     const ownedSeeds = ownedSeedCount(crop, opts);
   const deferEggPurchase = crop.name === 'Strawberry' && offer.shop === 'egg' && offer.costKind === 'purchase' && !ownedSeeds && day < STRAWBERRY_EGG_DAY;
     const plantDay = deferEggPurchase ? STRAWBERRY_EGG_DAY : day;
+    const soil = createFertilizedSoil(crop, group, opts);
+    const {fert, fertUnit, growthDays} = soil.on(plantDay);
+    const fertUsable = !!fert.available;
     const seedUnit = offer.costKind === 'purchase' ? offer.seed : offer.costKind === 'free' ? 0 : null;
-    const fertUnit = fert.kind === 'unknown' || fert.kind === 'unavailable' ? null : (fert.cost || 0);
     const unitCost = seedUnit == null || fertUnit == null ? null : seedUnit + fertUnit;
     const planned = harvestOffsets(crop, group, plantDay, period, {...opts, location, day: plantDay, startDay: day, growthDays});
     const missedEgg = eggPurchaseMissed(crop, {...opts, day}, ownedSeeds);
-    const plantingViable = planned.length > 0 && canGrowHere(crop, group, location) && crop.growth && crop.name !== 'Mixed Seeds' && !missedEgg;
+    const acquire = canAcquireSeeds(crop, {...opts, day, group}, ownedSeeds);
+    const plantingViable = planned.length > 0 && canGrowHere(crop, group, location) && crop.growth && crop.name !== 'Mixed Seeds' && !missedEgg && acquire.ok;
     const useBudget = opts.capital != null || opts.maxTiles != null || opts.desired != null;
     const suggested = plantingViable && useBudget
-      ? allocatePlants({capital: opts.capital, unitCost: unitCost == null ? null : unitCost, maxTiles: opts.maxTiles, desired})
+      ? allocatePlants({capital: opts.capital, unitCost: unitCost == null ? seedUnit : unitCost, maxTiles: opts.maxTiles, desired})
       : {plants: desired, cost: unitCost == null ? null : desired * unitCost, moneyLeft: opts.capital, constraint: 'desired'};
     const budgetPlants = plantingViable ? suggested.plants : 0;
     const perHarvest = yieldPerHarvest(crop, outcome);
@@ -782,10 +893,11 @@
     let usedFree = false;
     let revenueKnown = true;
     let firstCycleCost = 0;
-    const cycles = plantingViable && budgetPlants > 0
-      ? (crop.regrow ? (planned.length ? 1 : 0) : planned.length)
-      : 0;
-    for (let i = 0; i < cycles; i++) {
+    let laterFert = null;
+    let cycleDay = plantDay;
+    let cycleOffsets = plantingViable && budgetPlants > 0 ? planned : [];
+    for (let i = 0; cycleOffsets.length; i++) {
+      const cycleSoil = soil.on(cycleDay);
       let plantedNow = budgetPlants;
       let paidNow = 0;
       if (remainingGift >= plantedNow) {
@@ -806,7 +918,9 @@
         break;
       }
       if (plantedNow <= 0) break;
-      if (!crop.regrow) dates.push(planned[i]);
+      const harvestDay = cycleDay + cycleOffsets[crop.regrow ? cycleOffsets.length - 1 : 0];
+      const newFertilizer = soil.plant(cycleDay, plantedNow, harvestDay);
+      if (!crop.regrow) dates.push(harvestDay - plantDay);
       else planned.forEach((t) => dates.push(t));
       if (i === 0) {
         plantsPlanted = plantedNow;
@@ -821,16 +935,22 @@
       units += cycleUnits;
       if (revenueKnown) {
         if (crop.regrow) {
-          revenue += plantedNow * planned.length * unitRevenue(crop, {...opts, quality}, fertLevel, perHarvest);
+          revenue += plantedNow * planned.length * unitRevenue(crop, {...opts, quality}, cycleSoil.fertLevel, perHarvest);
         } else {
-          revenue += plantedNow * unitRevenue(crop, {...opts, quality}, fertLevel, perHarvest);
+          revenue += plantedNow * unitRevenue(crop, {...opts, quality}, cycleSoil.fertLevel, perHarvest);
         }
       }
       costTotal += paidNow * paidPrice;
-      if (fertUnit != null) fertCost += fertUnit * plantedNow;
-      else if (fertUnit === null) revenueKnown = false;
+      if (cycleSoil.fertUnit != null) {
+        fertCost += cycleSoil.fertUnit * newFertilizer;
+        if (!laterFert && newFertilizer > 0 && cycleSoil.fertUnit > 0) laterFert = {day: cycleDay, unit: cycleSoil.fertUnit};
+      } else revenueKnown = false;
       seedPurchases += 1;
+      if (crop.regrow || period === 'first') break;
+      cycleDay = harvestDay;
+      cycleOffsets = harvestOffsets(crop, group, cycleDay, period, {...opts, location, day: cycleDay, startDay: day, growthDays: soil.on(cycleDay).growthDays});
     }
+    const boughtLater = !fertUsable && laterFert;
     const harvests = dates.length;
     const calendarDays = dates.map((t) => plantDay + t);
     const mode = opts.qualityMode || 'manual';
@@ -858,13 +978,16 @@
     else if (!canGrowHere(crop, group, location)) skipReason = 'Grödan växer inte under vald säsong på gården.';
     else if (!plantingViable) skipReason = missedEgg
       ? 'Inga jordgubbsfrön. Egg Festival var dag 13.'
-      : 'Hinner inte skördas före periodens slut.';
+      : (!acquire.ok && acquire.reason)
+        ? acquire.reason
+        : 'Hinner inte skördas före periodens slut.';
     else if (harvests === 0 && budgetPlants === 0 && opts.capital != null && unitCost != null && unitCost > 0 && opts.capital < unitCost) {
       skipReason = 'Otillräckligt kapital för minsta planteringsköp.';
     } else if (harvests === 0) skipReason = 'Inga plantor ryms inom kapital, rutor eller önskat antal.';
     const capitalSnapshot = opts.capital;
-    const initialCost = plantingViable && harvests ? firstCycleCost : 0;
-    const moneyLeft = capitalSnapshot == null
+    const unknownFertCost = harvests > 0 && fertUnit == null;
+    const initialCost = unknownFertCost ? null : (plantingViable && harvests ? firstCycleCost : 0);
+    const moneyLeft = capitalSnapshot == null || initialCost == null
       ? null
       : (plantingViable && harvests ? capitalSnapshot - initialCost : capitalSnapshot);
     let constraint = plantingViable ? suggested.constraint : null;
@@ -880,13 +1003,13 @@
       ...crop,
       group, harvests, units, unitsGuaranteed, normalUnits, goldUnits, plants, desired, plantsPlanted: plantsPlanted || plants, quality, outcome,
       cost, revenue, cash, roi, daily, horizon, dates, calendarDays, seedPurchases, plantDay,
-      seed: costKind === 'free' ? 0 : offer.seed, shop: costKind === 'free' ? 'reward' : offer.shop, costKind, offerNote: [offer.offerNote, fert.note].filter(Boolean).join(' '),
+      seed: costKind === 'free' ? 0 : offer.seed, shop: costKind === 'free' ? 'reward' : offer.shop, costKind, offerNote: [offer.offerNote, boughtLater ? laterFertilizerNote(fert, laterFert.day, laterFert.unit) : fert.note].filter(Boolean).join(' '),
       limitations: offer.limitations, action: crop.name,
       yieldUsed: perHarvest, growthDays: growthDays || crop.growth, location,
       constraint, moneyLeft, initialCost,
       suggestedPlants: plantingViable ? suggested.plants : 0, ownedSeeds, capitalSnapshot,
       skipReason, qualityMode: mode, qualityEstimated: mode === 'auto',
-      fertilizer: fert.id, fertilizerCost: fertCost
+      fertilizer: fertUsable || boughtLater ? fert.id : 'none', fertilizerCost: unknownFertCost ? null : fertCost
     };
   }
 
@@ -895,6 +1018,7 @@
     cropByName, selectSeedOffer, harvestOffsets, calculate, purchaseShops, ownedSeedCount,
     allocatePlants, fertilizerDefs, fertilizerOffer, defaultProfile, normalizeProfile,
     boostedGrowthDays, lastSeasonDay, reportEndDay, canGrowHere, yieldPerHarvest, unitRevenue,
-    eggShopOpen, eggPurchaseMissed, firstPlantDay, canAcquireSeeds, planCyclePlanting
+    eggShopOpen, eggPurchaseMissed, firstPlantDay, canAcquireSeeds, planCyclePlanting,
+    year2ShopSeedLocked, createFertilizedSoil, fertilizerUnitCost, laterFertilizerNote
   };
 });

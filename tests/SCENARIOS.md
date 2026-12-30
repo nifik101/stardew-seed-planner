@@ -1,6 +1,6 @@
 # Acceptansfall
 
-T1–T4 körs med `node --test tests/economy.test.js`. T5–T6 körs med `node --test tests/ledger.test.js`. T7–T8 körs med `node --test tests/artisan.test.js`. Integration av förädling mot ledger körs med `node --test tests/integrate.test.js`. Granskningsrättelser för maskinkö, gratis lager och jordgubbar körs med `node --test tests/review-fixes.test.js`. Säsongsgräns med och utan 56 dagars horisont körs med `node --test tests/season-boundary.test.js`. Hela sviten: `node --test`. Använd normal kvalitet, inga bonusar och inga extra produkter om inget annat anges.
+T1–T4 körs med `node --test tests/economy.test.js`. T5–T6 körs med `node --test tests/ledger.test.js`. T7–T8 körs med `node --test tests/artisan.test.js`. Integration av förädling mot ledger körs med `node --test tests/integrate.test.js`. Granskningsrättelser för maskinkö, gratis lager och jordgubbar körs med `node --test tests/review-fixes.test.js`. Säsongsgräns med och utan 56 dagars horisont körs med `node --test tests/season-boundary.test.js`. Gödsel- och årsspärrar körs med `node --test tests/availability.test.js`. Hela sviten: `node --test`. Använd normal kvalitet, inga bonusar och inga extra produkter om inget annat anges.
 
 | ID | Indata | Förväntat |
 |---|---|---|
@@ -27,5 +27,14 @@ T1–T4 körs med `node --test tests/economy.test.js`. T5–T6 körs med `node -
 | B2 | Yam, Farm, höst dag 19 och 20, med och utan 56 dagars horisont | Ingen sådd, kostnad, skörd eller intäkt. Orsak: hinner inte skördas. |
 | B3 | Corn sommar dag 20, flersäsong, och höst dag 20 | Första skörd dag 34. Höst dag 20 ger ingen vinterskörd. |
 | B4 | Yam, Greenhouse eller Ginger Island, höst dag 20, 56 dagar | Skörd dag 30, 40, 50, 60 och 70. Ingen sådd dag 70. |
+| A1 | Parsnip, vår dag 1 år 1, 500 g, 60 rutor, Deluxe Speed-Gro utan eget lager | Samma som utan gödsel: 4 dagars växt, skörd dag 5/9/13/17/21/25, kassa 4 620 g, gödselkostnad 0 g. |
+| A2 | Samma scenario med Speed-Gro utan eget lager | Första skörden dag 5. Ingen Speed-Gro-kostnad före vår 15. Ägt lager ger 3 dagar och skörd dag 4. |
+| A3 | Parsnip med Hyper Speed-Gro utan eget lager | Växt 2 dagar. Kostnad, kassa och slutsaldo är okända, inte 0 g. Eget lager ger kostnad 0 g. |
+| A4 | Garlic, Unmilled Rice, Red Cabbage och Artichoke år 1, standardköp | Inget köp, ingen skörd. År 2 kan Pierre sälja till 40/40/100/30 g. Blueberry år 1 påverkas inte. |
+| A5 | Speed-Gro vår dag 14 år 1, och 10 Parsnip från vår dag 1 med 10 000 g | Dag 14: inget köp, 4 dagars växt. Från dag 1: ett enda köp för 1 000 g dag 17, sju skördar, kostnad 2 400 g, netto +50 g. Texten anger köpet. |
+| A6 | C2-exemplet med Hyper Speed-Gro eller Deluxe Fertilizer utan lager | Frököp dag 1 och nästa sådd kostar 500 och 860 g. Utan återinvestering en sådd. Första köp, kvar, återbetalning, saldokurva och extra nettovinst är okända. |
+| A7 | 1 Parsnip vår dag 15, 120 g, Speed-Gro | 35 g från skörden räcker till omsådd på den gödslade rutan. Fyra skördar, kostnad 180 g. |
+| A8 | 10 Wheat sommar dag 25, 1 100 g, Speed-Gro, skörden i kegs | Rutorna är tomma vid säsongsbytet. Utomhus köps gödsel igen dag 29, i växthuset inte. Wheat som står kvar över bytet behåller gödseln. |
+| A9 | Samma gödselscenarier i `Economy.calculate` och `Ledger.planScenario` | Samma skördedagar, gödselkostnad, kostnad, netto och text, även för Speed-Gro köpt efter dag 15. |
 
 Kontrollera även att varje skördad enhet redovisas exakt en gång, att kassan aldrig finansierar köp med framtida intäkter och att slutsaldo = startkapital + inbetalningar − utbetalningar. Sannolikhetsvägda enheter får inte planteras eller bearbetas som fysiska bråkdelar.

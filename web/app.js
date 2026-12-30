@@ -211,8 +211,8 @@ function render() {
   $('profession10-field').hidden = state.farming < 10;
   $('botanist-field').hidden = state.foraging < 10;
   $('horizon-field').hidden = state.location === 'farm';
-  const fert = Economy.fertilizerOffer({fertilizer: state.fertilizer, fertilizerOwned: state.fertilizerOwned, year: state.year, group: state.group === 'all' ? 'S' : state.group, day: state.day});
-  $('fertilizer-note').textContent = fert.note || 'En gödseltyp per ruta.';
+  const fertNote = Ledger.fertilizerNote({fertilizer: state.fertilizer, fertilizerOwned: state.fertilizerOwned, year: state.year, group: state.group === 'all' ? 'S' : state.group, day: state.day}, all);
+  $('fertilizer-note').textContent = fertNote || 'En gödseltyp per ruta.';
   for (const node of document.querySelectorAll('.season-data')) node.classList.toggle('active', state.group === node.dataset.code);
   $('days-label').textContent = state.horizonDays ? state.horizonDays + ' dagars horisont' : state.period === 'season' ? (29 - state.day) + ' dagar kvar' : state.period === 'first' ? 'första skörden' : 'flera växtsäsonger';
   $('count').textContent = new Set(all.map(r => r.name)).size + ' unika grödor';
@@ -273,7 +273,8 @@ function artisanHtml(r) {
   const nextPlantDay = days.length > 1 ? days[1] : (r.regrow ? days[0] + r.regrow : days[0]);
   const seedCost = r.regrow ? 0 : (r.costKind === 'purchase' && r.seed != null ? r.plants * r.seed : 0);
   const rawPlan = Ledger.planScenario(crops.find(c => c.name === r.name), Object.assign(calcOpts(r.group, 'base', r.name), {processCount: 0, processPercent: 0}));
-  const extraNet = (r.projectedProfit || 0) - (rawPlan.projectedProfit || 0);
+  const extraNet = Ledger.extraProfit(r, rawPlan);
+  const buyState = cash => cash == null ? 'okänd kassa' : cash >= seedCost ? 'kan köpa' : 'saknar mottagen kassa';
   const rawCash = rawPlan.startingCapital == null ? Infinity : Ledger.balanceOnDay(rawPlan.events, rawPlan.startingCapital, nextPlantDay);
   const processedCash = r.startingCapital == null ? Infinity : Ledger.balanceOnDay(r.events || [], r.startingCapital, nextPlantDay);
   const calendarEvents = (r.events || []).filter(e => ['processStart', 'processFinish', 'pickup', 'payment', 'sell', 'ship'].includes(e.eventType));
@@ -286,12 +287,12 @@ function artisanHtml(r) {
     + (mixedQuality ? '<p class="artisan-note">Blandad eller automatisk kvalitet är inte fysiska bråkdelar. Förädlingen räknar garanterade enheter som normal kvalitet.</p>' : '')
     + (quality === 'gold' ? '<p class="artisan-note">Guldkvalitet höjer råpriset. Maskinprodukten använder baspris, inte insatsens stjärna.</p>' : '')
     + '<dl>'
-    + [['Maskin', machine + ' × ' + state.artisanMachines], ['Produkt', result.product || '—'], ['Rå intäkt, samma skördar', gold(sum('rawOnlyRevenue'))], ['Scenariointäkt', gold(r.revenue)], ['Merintäkt', gold((r.revenue || 0) - (rawPlan.revenue || 0))], ['Extra nettovinst', gold((r.projectedProfit || 0) - (rawPlan.projectedProfit || 0))], ['Fördröjd likviditet', (lastPaymentDay - result.rawPaymentDay) + ' dagar'], ['Vinst per maskindag', machineDays ? gold(extraNet / machineDays) : '—'], ['Första betalning, rå', 'dag ' + result.rawPaymentDay], ['Sista betalning, scenario', 'dag ' + lastPaymentDay], ['Ledgerintäkt', gold(r.revenue)], ['Slutsaldo', gold(r.endingBalance)]].map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('')
+    + [['Maskin', machine + ' × ' + state.artisanMachines], ['Produkt', result.product || '—'], ['Rå intäkt, samma skördar', gold(sum('rawOnlyRevenue'))], ['Scenariointäkt', gold(r.revenue)], ['Merintäkt', gold((r.revenue || 0) - (rawPlan.revenue || 0))], ['Extra nettovinst', gold(extraNet)], ['Fördröjd likviditet', (lastPaymentDay - result.rawPaymentDay) + ' dagar'], ['Vinst per maskindag', machineDays && extraNet != null ? gold(extraNet / machineDays) : '—'], ['Första betalning, rå', 'dag ' + result.rawPaymentDay], ['Sista betalning, scenario', 'dag ' + lastPaymentDay], ['Ledgerintäkt', gold(r.revenue)], ['Slutsaldo', gold(r.endingBalance)]].map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('')
     + '</dl>'
     + (r.unfinishedProcessed ? '<p class="artisan-note">Ofärdigt förädlingslager vid periodens slut: ' + fmt.format(r.unfinishedProcessed) + ' enheter. Maskinkön delas mellan skördar och fortsätter efter säsongsgränsen.</p>' : '')
     + '<p class="artisan-note">Gödsel påverkar skörden före maskinen, inte recept eller processtid. Jämförelsen mot rå försäljning använder samma skörd. Maskinantalet gäller hela scenariot, inte varje skörd för sig.</p>'
     + (reinvestOn
-      ? '<p class="artisan-note">Återinvestering på, nästa köp dag ' + nextPlantDay + ' för ' + gold(seedCost) + '. Rå: ' + (rawCash >= seedCost ? 'kan köpa' : 'saknar mottagen kassa') + ' (' + gold(rawCash) + '). Förädlat: ' + (processedCash >= seedCost ? 'kan köpa' : 'saknar mottagen kassa') + ' (' + gold(processedCash) + '). Köp finansieras bara av redan mottagna betalningar.</p>'
+      ? '<p class="artisan-note">Återinvestering på, nästa köp dag ' + nextPlantDay + ' för ' + gold(seedCost) + '. Rå: ' + buyState(rawCash) + ' (' + gold(rawCash) + '). Förädlat: ' + buyState(processedCash) + ' (' + gold(processedCash) + '). Köp finansieras bara av redan mottagna betalningar.</p>'
       : '<p class="artisan-note">Återinvestering av. Nästa köp använder inte skördeintäkten. Utan återinvestering jämförs bara likviditeten: rå betalning dag ' + result.rawPaymentDay + ', förädlad första betalning dag ' + result.firstPaymentDay + '.</p>')
     + '<h3>Maskinkalender</h3><ol class="artisan-calendar">' + (calendar || '<li>Inga maskinhändelser.</li>') + '</ol>'
     + (calendarEvents.length > 24 ? '<p class="artisan-note">Visar de första 24 händelserna av ' + calendarEvents.length + '.</p>' : '')

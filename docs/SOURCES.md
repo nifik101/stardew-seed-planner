@@ -54,6 +54,8 @@ Spelversion 1.6. Kontrolldatum 2026-12-29.
 | Basic Fertilizer 100 g och Speed-Gro 100 g från vår 15 år 1 | https://stardewvalleywiki.com/Fertilizer | Eget lager kan väljas |
 | Quality Fertilizer 150 g och Deluxe Speed-Gro från år 2 | https://stardewvalleywiki.com/Fertilizer | Oasis 80 g på torsdag för Deluxe Speed-Gro |
 | Deluxe Fertilizer och Hyper Speed-Gro saknar butikspris | https://stardewvalleywiki.com/Fertilizer | Okänd kostnad om de inte finns i lager |
+| Hyper Speed-Gro: 33 % tillväxt, endast crafting | https://stardewvalleywiki.com/Hyper_Speed-Gro, https://stardewvalleywiki.com/Qi%27s_Walnut_Room | Receptet köps i Qi's Walnut Room för 30 Qi Gems efter att rummet öppnats. Ingredienser: 1 Radioactive Ore, 3 Bone Fragment, 1 Solar Essence. Försäljningspris 70 g är inte ett inköpspris. Inget guldpris i butik. Kalkylen sätter kostnaden som okänd, inte 0 g, om gödseln inte finns i eget lager. Qi Gems och materialvärde räknas inte om till guld. |
+| Speed-Gro 100 g från vår 15 år 1; Deluxe Speed-Gro 150 g från år 2 | https://stardewvalleywiki.com/Speed-Gro, https://stardewvalleywiki.com/Deluxe_Speed-Gro, https://stardewvalleywiki.com/Pierre%27s_General_Store | Tillväxtbonus och gödselkostnad gäller bara när gödseln kan användas den planteringsdagen, eller när eget lager är valt. Oasis 80 g på torsdag används från år 2 i nuvarande modell. Ökenbussens upplåsning är inte modellerad. |
 | Greenhouse 120 rutor, alla säsonger | https://stardewvalleywiki.com/Greenhouse | Horisont valfri |
 | Ginger Island ignorerar säsong, 777 rutor på huvudfältet | https://stardewvalleywiki.com/Ginger_Island | Bevattnade rutor är inte modellerade |
 
@@ -107,6 +109,33 @@ Spelversion 1.6. Kontrolldatum 2026-12-29.
 | Justerad växttid styr sista möjliga sådag | https://stardewvalleywiki.com/Speed-Gro | Samma `boostedGrowthDays` som fas 2 |
 | Greenhouse och Ginger Island ignorerar säsong | https://stardewvalleywiki.com/Greenhouse, https://stardewvalleywiki.com/Ginger_Island | Horisonten begränsar fortfarande sista skördedag |
 | Skördade varor kan förädlas och betalas efter säsongen | https://stardewvalleywiki.com/Preserves_Jar, https://stardewvalleywiki.com/Shipping | Betalning efter rapportens slut redovisas som `paidLater` |
+
+## Tillgänglighet för gödsel och år 2-frön · verifierat 2026-12-29
+
+Spelversion 1.6. Kontrolldatum 2026-12-29. Rättelserna ligger i `web/economy.js` och `web/ledger.js`. `web/artisan.js` oförändrad.
+
+| Regel | Källa | Antagande |
+|---|---|---|
+| Speed-Gro säljs hos Pierre från vår 15 år 1 | https://stardewvalleywiki.com/Speed-Gro | Före det datumet används gödseln bara om eget lager är valt. En säsongsplan från dag 1 kan köpa Speed-Gro från dag 15 |
+| Deluxe Speed-Gro säljs hos Pierre från år 2 | https://stardewvalleywiki.com/Deluxe_Speed-Gro | År 1 ger varken tillväxtbonus eller gödselkostnad utan eget lager. C2-exemplet Parsnip dag 1, 500 g, 60 rutor blir då samma kassa som utan gödsel: 4 620 g |
+| Hyper Speed-Gro har inget guldköp | https://stardewvalleywiki.com/Hyper_Speed-Gro | Utan eget lager är kostnaden okänd. Okänd kostnad räknas inte som 0 g och ger streck för kassa och saldo |
+| Okänd gödselkostnad och känd frökostnad | PLAN.md fas 1, okänd kostnad är inte gratis | Kända frökostnader dras från den interna kassan. Antal plantor och intäkt är då en övre gräns, eftersom gödselns kostnad inte kan dras. Första köp, pengar kvar, återbetalningsdag, saldo och extra nettovinst är okända |
+| Garlic, Red Cabbage, Artichoke och Rice Shoot säljs hos Pierre från år 2 | https://stardewvalleywiki.com/Garlic_Seeds, https://stardewvalleywiki.com/Rice_Shoot, https://stardewvalleywiki.com/Red_Cabbage_Seeds, https://stardewvalleywiki.com/Artichoke_Seeds, https://stardewvalleywiki.com/Pierre%27s_General_Store | Standardköp och Pierre/Night Market spärras år 1. Night Market följer samma årsspärr. Traveling Cart, dropp, fiske och Mixed Seeds är fortfarande inte garanterade guldköp |
+| Year 2-frön kan finnas utanför butik redan år 1 | samma frösidor | Inte modellerat som lager. Befintligt frölager i UI gäller fortfarande Parsnip-gåva och jordgubbar |
+
+### Gödsel som ligger kvar · verifierat 2026-12-30
+
+Spelversion 1.6. Regeln ligger i `createFertilizedSoil` i `web/economy.js` och används av båda motorerna.
+
+| Regel | Källa | Antagande |
+|---|---|---|
+| Gödsel ligger kvar i jorden hela säsongen | https://stardewvalleywiki.com/Fertilizer | Omsådd använder redan gödslade rutor först. Ny gödsel köps bara för rutor utan gödsel. Jorden antas förbli upplöjd under säsongen |
+| Gödsel försvinner normalt vid säsongsbyte utomhus | https://stardewvalleywiki.com/Fertilizer, https://stardewvalleywiki.com/Seasons | Rutor som är tomma när säsongen byts behöver ny gödsel |
+| Gödsel under en flersäsongsgröda som överlever säsongsbytet ligger kvar | https://stardewvalleywiki.com/Fertilizer, https://stardewvalleywiki.com/Fiber_Seeds | Gäller varje gröda som motorn låter överleva bytet och som står i jorden då, alltså skördas dag 1 i nya säsongen eller senare. Fertilizer-sidan nämner Ancient Fruit, Coffee Bean, Corn, Sunflower och Wheat. Fiber Seeds-sidan bekräftar Fiber. Qi Fruit följer samma regel utan egen bekräftelse |
+| Gödsel i växthuset och på Ginger Island ligger kvar tills jorden hackas upp | https://stardewvalleywiki.com/Greenhouse, https://stardewvalleywiki.com/Deluxe_Retaining_Soil | Gödseln ligger kvar hela planen. Att vilda frön kan lämna jorden oupplöjd modelleras inte |
+| Gödsel med okänd kostnad | PLAN.md fas 1 | Registreras en gång per ruta. Planens kostnad förblir okänd |
+
+Garanterat utfall: bas-skörd och kända butikspriser när varan faktiskt kan köpas. Uppskattat eller okänt: Hyper Speed-Gro utan lager, Traveling Cart, slumpmässig extra skörd.
 
 ## Speldata
 
