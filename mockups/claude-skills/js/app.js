@@ -481,11 +481,11 @@
     const from = state.sow, span = Math.max(1, fx.end - from);
     const X = (d) => (d - from) / span * W, Y = (v) => H - 4 - Math.max(0, v) / top * (H - 10);
     const line = (pts) => pts.map((p, i) => (i ? 'H' + X(p.day).toFixed(1) + 'V' : 'M0 ') + Y(p.cash).toFixed(1)).join('');
-    const left = fx.made.unfinishedProcessed;
+    const later = M.afterNeed(fx.made, state);
     return '<p>' + verdict + ' ' + after + '</p>'
       + '<svg class="duel" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Kassan med rå försäljning mot förädling, ' + day(from) + ' till ' + day(fx.end) + '"><path class="now" d="M' + X(Math.min(state.need, fx.end)) + ' 0V' + H + '"/><path class="raw" d="' + line(fx.a) + '"/><path class="made" d="' + line(fx.b) + '"/></svg>'
       + '<p class="duel-key"><span class="raw"><i></i>Rått</span><span class="made"><i></i>' + M.MACHINES[proc.machine] + '</span><span>till ' + day(fx.end) + '</span></p>'
-      + (left ? '<p class="fine">' + num(left) + ' enheter är inte färdiga ' + day(state.need) + '. De säljs för ' + num(fx.made.paidLater) + ' g senare.</p>' : '')
+      + (later ? '<p class="fine">' + later + '</p>' : '')
       + (state.qualityMode === 'manual' && state.quality > 0 && state.quality < 100 || state.qualityMode === 'auto' ? '<p class="fine">Maskinerna räknar på normal kvalitet, eftersom blandad kvalitet är en uppskattning.</p>' : '');
   }
 

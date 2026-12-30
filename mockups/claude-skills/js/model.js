@@ -211,6 +211,15 @@ window.Model = (function () {
     return {raw, made, a, b, end, ahead, atNeed: made.cash - raw.cash, atEnd: b[b.length - 1].cash - a[a.length - 1].cash};
   }
 
+  // Färdiga varor kan också vänta på betalning, så antalet ofärdiga och beloppet hör inte ihop.
+  function afterNeed(p, s) {
+    const end = dayLabel(s.need, s), number = new Intl.NumberFormat('sv-SE');
+    const left = p.unfinishedProcessed, out = [];
+    if (left) out.push(number.format(left) + (left === 1 ? ' råvara är inte färdigförädlad ' : ' råvaror är inte färdigförädlade ') + end + '.');
+    if (p.paidLater) out.push('Totalt betalas ' + number.format(p.paidLater) + ' g efter ' + end + '.');
+    return out.join(' ');
+  }
+
   function dayLabel(day, s) {
     if (day <= 28 || s.location !== 'farm') return 'dag ' + day;
     const season = SEASONS[(ORDER.indexOf(s.season) + Math.floor((day - 1) / 28)) % 4];
@@ -256,7 +265,7 @@ window.Model = (function () {
 
   return {
     SEASONS, SHOPS, MACHINES, Economy, Ledger, initialState, plan, evaluate, winners, sortEntries, balances, inSoil,
-    waiting, leverage, machineChoices, processingEffect, dayLabel, fertilizerState, foodRows,
+    waiting, leverage, machineChoices, processingEffect, afterNeed, dayLabel, fertilizerState, foodRows,
     crop: (name) => Economy.cropByName(name)
   };
 })();

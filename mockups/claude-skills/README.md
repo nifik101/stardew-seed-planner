@@ -12,6 +12,10 @@ python3 -m http.server 8123 --bind 127.0.0.1
 
 Öppna sedan <http://127.0.0.1:8123/mockups/claude-skills/>. Det går också att öppna `index.html` direkt som fil.
 
+## Testa
+
+`node --test` från repots rot kör även prototypens tester i `mockups/claude-skills/tests/`.
+
 ## Idén
 
 Ett frököp är två datum: när pengarna lämnar kassan och när du behöver dem igen. Därför är skärmen en gemensam tidsaxel med två flikar att dra i, **Så** och **Pengar**. Fönstret mellan dem är den tid pengarna får arbeta. Allt räknas om medan du drar.
