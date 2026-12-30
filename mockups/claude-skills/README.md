@@ -84,10 +84,10 @@ Frågorna besvaras i den här ordningen:
 
 ## Iakttagelser om motorerna
 
-Inget av detta är ändrat. Prototypen går runt det i `js/model.js`.
+Motorn prövar gödsel och årsspärrar vid varje sådd sedan [PR #8](https://github.com/nifik101/stardew-seed-planner/pull/8). Prototypen skickar därför gödselvalet oförändrat.
 
-- `planScenario` förkortar växttiden med Speed-Gro även när gödslet inte går att köpa än. För Parsnip dag 1 år 1 med 500 g och 60 rutor blir det 3 dagar i stället för 4. Deluxe Speed-Gro ger dessutom effekten utan kostnad: 7 320 g i stället för 4 620 g.
-- Årsspärren för Garlic, Red Cabbage, Artichoke och Unmilled Rice beskrivs i text men räknas inte.
+Det här är inte ändrat i motorerna. Prototypen går runt de två första punkterna i `js/model.js`.
+
 - Cactus Fruit tillåts på gården.
 - Priserna på Night Market gäller i motorn året om.
 - Yrket Artisan stöds av motorn men går inte att välja i dagens gränssnitt.

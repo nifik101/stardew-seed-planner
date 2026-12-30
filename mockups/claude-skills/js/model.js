@@ -12,8 +12,6 @@ window.Model = (function () {
   const ORDER = 'SUFW';
   const SHOPS = {pierre: 'Pierre', joja: 'JojaMart', oasis: 'Oasis', egg: 'Egg Festival', night: 'Night Market'};
   const MACHINES = {preservesJar: 'Preserves Jar', keg: 'Keg', dehydrator: 'Dehydrator', cask: 'Cask'};
-  // Motorn beskriver årsspärren i text men räknar inte med den.
-  const FROM_YEAR_TWO = new Set(['Garlic', 'Red Cabbage', 'Artichoke', 'Unmilled Rice']);
 
   function initialState() {
     return {
@@ -26,19 +24,21 @@ window.Model = (function () {
     };
   }
 
-  function shopsFor(crop, s) {
+  function shopsFor(s) {
     let list = Object.keys(s.shops).filter((id) => s.shops[id]);
-    if (s.year < 2 && FROM_YEAR_TWO.has(crop.name)) list = list.filter((id) => id !== 'pierre' && id !== 'night');
     if (s.season !== 'S') list = list.filter((id) => id !== 'egg');
     if (s.season !== 'W') list = list.filter((id) => id !== 'night');
     // En tom lista betyder "alla butiker" för motorn.
     return list.length ? list : ['none'];
   }
 
-  function fertilizerState(s, day) {
-    return Economy.fertilizerOffer({
-      fertilizer: s.fertilizer, fertilizerOwned: s.fertilizerOwned, year: s.year, group: s.season, day
-    });
+  // Motorn prövar gödslet vid varje sådd. Texten bygger därför på om någon plan verkligen köper det.
+  function fertilizerState(s, entries) {
+    const opts = {fertilizer: s.fertilizer, fertilizerOwned: s.fertilizerOwned, year: s.year, group: s.season, day: s.sow};
+    const offer = Economy.fertilizerOffer(opts);
+    const plans = entries.map((e) => e.plan);
+    const used = offer.available || plans.some((p) => p.events.some((e) => e.eventType === 'fertilize'));
+    return {used, priceless: offer.kind === 'unknown', note: Ledger.fertilizerNote(opts, plans)};
   }
 
   function optionsFor(crop, s, over) {
@@ -52,12 +52,11 @@ window.Model = (function () {
       capital: o.capital === undefined ? s.capital : o.capital,
       maxTiles: o.tiles === undefined ? s.tiles : o.tiles,
       desired: (o.tiles === undefined ? s.tiles : o.tiles) || 100,
-      location: s.location, shops: shopsFor(crop, s), source: giftParsnip ? 'reward' : 'all',
+      location: s.location, shops: shopsFor(s), source: giftParsnip ? 'reward' : 'all',
       seedInventory: crop.name === 'Strawberry' ? s.berrySeeds : null,
       farming: s.farming, farmingBuff: s.farmingBuff, foraging: s.foraging,
       profession5: s.profession5, profession10: s.profession10, professionForage10: s.botanist ? 'botanist' : 'none',
-      // planScenario förkortar växttiden även när gödslet inte säljs än, så det tas bort här.
-      fertilizer: fertilizerState(s, day).available ? s.fertilizer : 'none', fertilizerOwned: s.fertilizerOwned,
+      fertilizer: s.fertilizer, fertilizerOwned: s.fertilizerOwned,
       qualityMode: s.qualityMode, quality: s.qualityMode === 'manual' ? s.quality : 0,
       sellMethod: s.sell, artisanSale: s.sell, reinvest: s.reinvest,
       processPercent: proc ? proc.percent : 0, artisanMachine: proc ? proc.machine : 'keg',

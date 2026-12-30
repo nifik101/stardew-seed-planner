@@ -288,8 +288,9 @@
     if (list.length > 12 && !ui.query) html += '<button type="button" class="more" id="more">' + (ui.all ? 'Visa de tolv bästa' : 'Visa alla ' + list.length) + '</button>';
     const group = (key, title, items, line) => items.length
       ? '<details id="d-' + key + '" data-key="' + key + '"' + (ui.open[key] ? ' open' : '') + '><summary>' + icon(DOWN) + title + '</summary><ul>' + items.map((e) => '<li>' + G.crop(e.name) + '<b>' + e.name + '</b><span>' + line(e) + '</span></li>').join('') + '</ul></details>' : '';
-    html += group('unknown', plural(unknown.length, 'gröda', 'grödor') + ' utan säkert fröpris', unknown,
-      (e) => e.plan.plants + ' plantor säljs för ' + g(e.plan.revenue) + '. ' + esc(M.Economy.sourceNotes[e.name] || 'Fröna säljs inte för guld i butikerna du valt.'));
+    const priceless = M.fertilizerState(state, model.ranked).priceless;
+    html += group('unknown', plural(unknown.length, 'gröda', 'grödor') + ' utan säker' + (priceless ? ' kostnad' : 't fröpris'), unknown,
+      (e) => e.plan.plants + ' plantor säljs för ' + g(e.plan.revenue) + '. ' + esc(priceless ? 'Gödslets pris är okänt.' : M.Economy.sourceNotes[e.name] || 'Fröna säljs inte för guld i butikerna du valt.'));
     html += group('late', plural(late.length, 'gröda', 'grödor') + ' ger ingen skörd', late, (e) => {
       const p = e.name && M.plan(e.crop, state, {need: state.span});
       return p.harvests ? 'Första skörden är ' + day(p.calendarDays[0]) + '.' : esc(e.plan.skipReason);
@@ -300,6 +301,9 @@
   function emptyState() {
     if (state.season === 'W' && state.location === 'farm') {
       return '<div class="empty"><h2>Inget du kan köpa växer ute på vintern</h2><p>I växthuset spelar säsongen ingen roll.</p><button type="button" class="solid" id="to-greenhouse">Räkna på växthuset</button></div>';
+    }
+    if (M.fertilizerState(state, model.ranked).priceless && model.unknown.length) {
+      return '<div class="empty"><h2>Gödslets pris är okänt</h2><p>' + M.Economy.fertilizerDefs[state.fertilizer].label + ' säljs inte för guld, så vinsten går inte att räkna ut. Har du redan gödslet kan du räkna det som gratis.</p><button type="button" class="solid" id="own-fertilizer">Jag har redan gödslet</button></div>';
     }
     if (state.capital != null) {
       const prices = M.evaluate({...state, capital: null, tiles: 1, processing: {}}).ranked.map((e) => e.plan.initialCost).filter((v) => v > 0);
@@ -321,7 +325,8 @@
     const bought = p.events.filter((e) => e.eventType === 'purchase' && e.day === p.plantDay).reduce((s, e) => s + e.quantity, 0);
     const own = p.plants - bought;
     const parts = [];
-    if (bought) parts.push('Hos ' + shopName({shop: p.shop === 'reward' ? 'pierre' : p.shop}) + ' för ' + num(p.initialCost / bought) + ' g styck' + (p.fertilizerCost ? ', gödsel inräknad' : '') + '.');
+    const fertilized = p.events.some((e) => e.eventType === 'fertilize' && e.day === p.plantDay && e.amount > 0);
+    if (bought) parts.push('Hos ' + shopName({shop: p.shop === 'reward' ? 'pierre' : p.shop}) + ' för ' + num(p.initialCost / bought) + ' g styck' + (fertilized ? ', gödsel inräknad' : '') + '.');
     if (own > 0) parts.push(plural(own, 'frö', 'frön') + ' ur eget lager.');
     if (p.plantDay > state.sow) parts.push('Fröna säljs först ' + day(p.plantDay) + '.');
     return parts.join(' ');
@@ -334,7 +339,7 @@
     for (const e of p.events) {
       const t = e.eventType;
       if (t === 'purchase') { add(e.day, 'buy', e.quantity); add(e.day, 'out', e.amount || 0); }
-      if (t === 'fertilize') { add(e.day, 'fert', e.quantity); add(e.day, 'out', e.amount || 0); }
+      if (t === 'fertilize') { add(e.day, 'fert', e.quantity); add(e.day, 'fertOut', e.amount || 0); }
       if (t === 'inventory') add(e.day, 'own', e.quantity);
       if (t === 'plant' || t === 'replant') add(e.day, 'sow', e.quantity);
       if (t === 'harvest') add(e.day, 'cut', e.quantity);
@@ -351,6 +356,7 @@
       if (o.in) t.push('få <b class="in">' + num(o.in) + ' g</b>');
       if (o.load) t.push('ladda ' + plural(o.load, 'gång', 'gånger') + ' i ' + o.machine);
       if (o.buy) t.push('köp ' + num(o.buy) + ' frön för ' + num(o.out) + ' g');
+      if (o.fertOut) t.push('gödsla ' + plural(o.fert, 'ruta', 'rutor') + ' för ' + num(o.fertOut) + ' g');
       if (o.own) t.push('ta ' + num(o.own) + ' egna frön');
       if (o.sow) t.push('så ' + num(o.sow));
       const text = t.join(', ');
@@ -488,7 +494,8 @@
     const slip = $('slip');
     if (!e) {
       slip.dataset.crop = '';
-      put(slip, '<div class="slip-none"><h2>Köp inget i dag</h2><p>Inga frön ger vinst mellan ' + day(state.sow) + ' och ' + day(state.need) + '.</p></div>');
+      const priceless = model.unknown.length && M.fertilizerState(state, []).priceless;
+      put(slip, '<div class="slip-none"><h2>' + (priceless ? 'Inget köpråd' : 'Köp inget i dag') + '</h2><p>' + (priceless ? 'Vinsten är okänd så länge gödslets pris saknas.' : 'Inga frön ger vinst mellan ' + day(state.sow) + ' och ' + day(state.need) + '.') + '</p></div>');
       return;
     }
     if (!slip.querySelector('#s-head')) {
@@ -563,8 +570,8 @@
     show('gift', state.season === 'S' || state.location !== 'farm'); show('berrySeeds', state.season === 'S' || state.location !== 'farm');
     show('fertilizerOwned', state.fertilizer !== 'none'); show('quality', state.qualityMode === 'manual');
     show('profession5', state.farming >= 5); show('profession10', state.farming >= 10); show('botanist', state.foraging >= 10);
-    const fert = M.fertilizerState(state, state.sow);
-    $('fert-note').textContent = fert.available ? fert.note : fert.note + ' Planen räknar utan gödsel.';
+    const fert = M.fertilizerState(state, model.ranked);
+    $('fert-note').textContent = fert.used ? fert.note : fert.note + ' Planen räknar utan gödsel.';
     $('fert-note').hidden = state.fertilizer === 'none';
 
     const now = ['År ' + (state.year > 1 ? '2+' : '1')];
@@ -695,6 +702,7 @@
     if (id === 'more') { ui.all = !ui.all; renderRows(); }
     if (id === 'clear-query') { ui.query = $('query').value = ''; renderRows(); $('query').focus(); }
     if (id === 'to-greenhouse') update({location: 'greenhouse'});
+    if (id === 'own-fertilizer') update({fertilizerOwned: true});
     if (id === 'to-first') update({need: +e.target.dataset.day});
   }
   $('rest').addEventListener('toggle', (e) => { ui.open[e.target.dataset.key] = e.target.open; }, true);
