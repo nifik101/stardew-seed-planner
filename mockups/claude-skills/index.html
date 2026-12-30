@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="sv" data-season="U">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f1d04a">
+<title>Såfönstret · prototyp för Stardew Seed Planner</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23f1d04a'/%3E%3Cpath d='M4 3h8v10H4z' fill='%23fff'/%3E%3Cpath d='M4 2v12M12 2v12' stroke='%23361427' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/FamiljenGrotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <h1 class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="brand-pane" d="M6 4h12v16H6z"/><path d="M6 2v20M18 2v20"/></svg>Såfönstret</h1>
+  <nav class="views" aria-label="Vyer">
+    <button type="button" data-view="grow" aria-current="page">Odla</button>
+    <button type="button" data-view="eat">Äta</button>
+  </nav>
+  <div class="seasons" role="group" aria-label="Säsong" id="seasons"></div>
+</header>
+
+<main id="grow">
+  <form class="ask" id="ask" autocomplete="off">
+    <p class="sentence">
+      <span class="clause">Jag har <label><span class="sr">Guld</span><input id="capital" class="w5" inputmode="numeric" placeholder="fritt"></label> g</span>
+      <span class="clause">och <label><span class="sr">Rutor</span><input id="tiles" class="w3" inputmode="numeric" placeholder="fritt"></label> rutor.</span>
+      <span class="clause">Jag sår dag <label><span class="sr">Sådag</span><input id="sow" class="w2" inputmode="numeric"></label></span>
+      <span class="clause">och vill ha pengarna dag <label><span class="sr">Dag då pengarna behövs</span><input id="need" class="w2" inputmode="numeric"></label></span>
+    </p>
+    <p class="ask-note" id="ask-note" role="status"></p>
+    <button type="button" class="terms-toggle" id="terms-toggle" aria-expanded="false" aria-controls="terms">
+      <span>Villkor</span><span class="terms-now" id="terms-now"></span>
+      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg>
+    </button>
+  </form>
+
+  <section class="terms" id="terms" aria-label="Villkor" hidden></section>
+
+  <div class="work">
+    <div class="field">
+    <section class="chart" id="chart" aria-label="Odlingsfönster">
+      <div class="pane-area" aria-hidden="true"><div class="pane" id="pane"></div></div>
+      <div class="flags"></div>
+      <div class="legend" id="legend"></div>
+      <div class="band" id="band">
+        <div class="band-side"><span class="above">I kassan</span><span class="ticks" id="ticks"></span><span class="below">I jorden</span></div>
+        <div class="band-plot" id="plot"><svg id="curve" preserveAspectRatio="none" aria-hidden="true"></svg><div class="cross" id="cross" hidden></div></div>
+      </div>
+      <div class="axis"><span class="side-label" aria-hidden="true">Dag</span><div class="days" id="days" aria-hidden="true"></div></div>
+      <div class="best"><span class="side-label" id="best-label">Bäst val per slutdag</span><div class="runs" id="runs" role="group" aria-labelledby="best-label"></div></div>
+      <div class="list-head">
+        <label class="find"><span class="sr">Sök gröda</span><input id="query" type="search" placeholder="Sök gröda"></label>
+        <p class="key"><span><i class="k-grow"></i>växer</span><span><i class="k-pay"></i>betalt, större är mer</span><span><i class="k-back"></i>insatsen tillbaka</span></p>
+        <div class="heads" id="heads" role="group" aria-label="Sortera"></div>
+      </div>
+      <ol class="rows" id="rows"></ol>
+      <div class="blank" id="blank"></div>
+      <div class="handles" id="handles">
+        <span class="hint" id="hint" aria-hidden="true">Dra i flikarna för att flytta dagarna</span>
+        <div class="handle" id="h-sow" role="slider" tabindex="0" aria-label="Sådag"><span class="flag"></span></div>
+        <div class="handle" id="h-need" role="slider" tabindex="0" aria-label="Dag då pengarna behövs"><span class="flag"></span></div>
+      </div>
+    </section>
+    <div class="rest" id="rest"></div>
+    </div>
+    <aside class="slip" id="slip" aria-label="Köplapp"></aside>
+  </div>
+</main>
+
+<main id="eat" hidden></main>
+
+<div class="sr" id="live" aria-live="polite"></div>
+<script src="../../web/economy.js"></script>
+<script src="../../web/artisan.js"></script>
+<script src="../../web/ledger.js"></script>
+<script src="js/food-data.js"></script>
+<script src="js/model.js"></script>
+<script src="js/glyphs.js"></script>
+<script src="js/app.js"></script>
+<script src="js/eat.js"></script>
+</body>
+</html>
