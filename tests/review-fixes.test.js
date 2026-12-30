@@ -145,20 +145,20 @@ describe('review: persistent machine capacity', () => {
     assert.equal(recipe.processDays, 2);
   });
 
-  it('one jar starting day 7 finishes 10 potatoes by day 28, not 22', () => {
+  it('one jar starting day 7 finishes 8 potatoes by day 28', () => {
     const scenario = plan('Potato', POTATO_QUEUE);
     assert.equal(harvestQty(scenario), 60);
     assert.equal(processedQty(scenario), 60);
     assert.equal(rawSoldQty(scenario), 0);
-    assert.equal(finishedProcessedBy(scenario, 28), 10);
-    assert.equal(paidProcessedBy(scenario, 28), 10);
+    assert.equal(finishedProcessedBy(scenario, 28), 8);
+    assert.equal(paidProcessedBy(scenario, 28), 8);
     const paidWithin = scenario.events
       .filter((e) => e.eventType === 'payment' && e.product === 'Pickles' && e.day <= 28)
       .reduce((sum, e) => sum + e.amount, 0);
-    assert.equal(paidWithin, 2100);
-    assert.equal(scenario.paidWithinPeriod, 2100);
+    assert.equal(paidWithin, 1680);
+    assert.equal(scenario.paidWithinPeriod, 1680);
     assert.ok(scenario.unfinishedProcessed > 0);
-    assert.equal(scenario.unfinishedProcessed, 50);
+    assert.equal(scenario.unfinishedProcessed, 52);
     assertNoOverlappingJobs(scenario, 1);
     assertCashNeverFinancesFuture(scenario);
     assertViewsMatch(scenario);
@@ -170,7 +170,7 @@ describe('review: persistent machine capacity', () => {
       assert.equal(harvestQty(scenario), 60);
       assert.equal(processedQty(scenario) + rawSoldQty(scenario), 60);
       assertNoOverlappingJobs(scenario, machines);
-      const expectedBy28 = Math.min(60, machines * 10);
+      const expectedBy28 = Math.min(60, machines * 8);
       assert.equal(finishedProcessedBy(scenario, 28), expectedBy28);
       assert.equal(paidProcessedBy(scenario, 28), expectedBy28);
       assert.equal(scenario.unfinishedProcessed, 60 - expectedBy28);
@@ -181,8 +181,8 @@ describe('review: persistent machine capacity', () => {
   it('a later harvest waits for the machine that is still busy', () => {
     const scenario = plan('Potato', POTATO_QUEUE);
     const starts = scenario.events.filter((e) => e.eventType === 'processStart');
-    const day13 = starts.filter((e) => e.day === 13);
-    assert.equal(day13.length, 1);
+    // The 15th batch from day 7 ends on day 44 at 19:20, so the day 13 harvest starts then.
+    assert.equal(starts[15].day, 44);
     const firstFinish = scenario.events.find((e) => e.eventType === 'processFinish');
     assert.equal(firstFinish.day, 9);
   });

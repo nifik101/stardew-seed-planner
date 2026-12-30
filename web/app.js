@@ -264,12 +264,7 @@ function artisanHtml(r) {
   const sum = key => harvests.reduce((total, item) => total + (item[key] || 0), 0);
   const ledgerPays = (r.events || []).filter(e => e.eventType === 'payment');
   const lastPaymentDay = ledgerPays.length ? Math.max(...ledgerPays.map(e => e.day)) : result.lastPaymentDay;
-  const starts = (r.events || []).filter(e => e.eventType === 'processStart');
-  const finishes = (r.events || []).filter(e => e.eventType === 'processFinish');
-  const machineDays = starts.reduce((total, start) => {
-    const finish = finishes.find(e => e.dependencies.includes(start.id));
-    return total + (finish ? Math.max(0, finish.day - start.day) : 0);
-  }, 0);
+  const machineDays = r.machineDays || 0;
   const nextPlantDay = days.length > 1 ? days[1] : (r.regrow ? days[0] + r.regrow : days[0]);
   const seedCost = r.regrow ? 0 : (r.costKind === 'purchase' && r.seed != null ? r.plants * r.seed : 0);
   const rawPlan = Ledger.planScenario(crops.find(c => c.name === r.name), Object.assign(calcOpts(r.group, 'base', r.name), {processCount: 0, processPercent: 0}));

@@ -49,7 +49,7 @@ Spelversion 1.6. Kontrolldatum 2026-12-29.
 | Tillväxtfaser | https://stardewvalleywiki.com/Crops | DaysInPhase summerar till sidans växttid |
 | Kvalitetsformler och gödselnivå | https://stardewvalleywiki.com/Farming | Automatisk kvalitet är förväntat medel, inte garanterad drop |
 | Multi-skörd: bara första enheten får kvalitetsbonus | https://stardewvalleywiki.com/Blueberry | Gäller automatiskt läge |
-| Tiller 10 %, inte Coffee Bean | https://stardewvalleywiki.com/Coffee_Bean, Module:Calcsellprice | Pris avrundas nedåt |
+| Tiller 10 %, inte Coffee Bean eller Sweet Gem Berry | https://stardewvalleywiki.com/Coffee_Bean, Module:Calcsellprice | Pris avrundas nedåt |
 | Wild Seeds använder Foraging och Botanist | https://stardewvalleywiki.com/Spring_Seeds, https://stardewvalleywiki.com/Foraging | Tabellpriset är fortfarande schablon |
 | Basic Fertilizer 100 g och Speed-Gro 100 g från vår 15 år 1 | https://stardewvalleywiki.com/Fertilizer | Eget lager kan väljas |
 | Quality Fertilizer 150 g och Deluxe Speed-Gro från år 2 | https://stardewvalleywiki.com/Fertilizer | Oasis 80 g på torsdag för Deluxe Speed-Gro |
@@ -80,21 +80,21 @@ Spelversion 1.6. Kontrolldatum 2026-12-29. Förädlingen ligger i `web/artisan.j
 
 | Regel | Källa | Antagande |
 |---|---|---|
-| Preserves Jar: grönsak → Pickles, frukt → Jelly, 4000m, 2 × bas + 50 | https://stardewvalleywiki.com/Preserves_Jar, https://stardewvalleywiki.com/Pickles | Insatsens kvalitet påverkar inte produkten. Inläggning 06:00 ger färdig dag +2 |
-| Keg: grönsak → Juice 6000m, floor(2,25 × bas); frukt → vin 10000m, 3 × bas | https://stardewvalleywiki.com/Keg, https://stardewvalleywiki.com/Juice, https://stardewvalleywiki.com/Wine, https://stardewvalleywiki.com/Module:Calcsellprice | Wheat → Beer 200 g, Hops → Pale Ale 300 g, Tea Leaves → Green Tea 100 g, Unmilled Rice → 2 Vinegar à 100 g, Coffee Bean 5 → Coffee 150 g |
-| Dehydrator: 5 frukter, 1750m, floor(7,5 × bas) + 25; russin 600 g | https://stardewvalleywiki.com/Dehydrator, https://stardewvalleywiki.com/Dried_Fruit, https://stardewvalleywiki.com/Raisins | Samma typ och kvalitet. Rest under 5 säljs rå |
+| Preserves Jar: grönsak → Pickles, frukt → Jelly, 4000m, 2 × bas + 50 | https://stardewvalleywiki.com/Preserves_Jar, https://stardewvalleywiki.com/Pickles | Insatsens kvalitet påverkar inte produkten. Inläggning 06:00 ger färdig dag +2 kl. 19:20 |
+| Keg: grönsak → Juice 6000m, floor(2,25 × bas); frukt → vin 10000m, 3 × bas | https://stardewvalleywiki.com/Keg, https://stardewvalleywiki.com/Juice, https://stardewvalleywiki.com/Wine, https://stardewvalleywiki.com/Module:Calcsellprice | Wheat → Beer 200 g, Hops → Pale Ale 300 g, Tea Leaves → Green Tea 100 g, Unmilled Rice → Juice 67 g, Coffee Bean 5 → Coffee 150 g |
+| Dehydrator: 5 frukter, klar nästa morgon, floor(7,5 × bas) + 25; russin 600 g | https://stardewvalleywiki.com/Dehydrator, https://stardewvalleywiki.com/Dried_Fruit, https://stardewvalleywiki.com/Raisins | Samma typ och kvalitet. Rest under 5 säljs rå |
 | Cask endast källare: vin 14/28/56, öl 7/14/28, Pale Ale 9/17/34 dagar | https://stardewvalleywiki.com/Cask | Juice kan inte lagras. Standardmål guld |
-| Artisan +40 %, Coffee undantas | https://stardewvalleywiki.com/Artisan_Goods, https://stardewvalleywiki.com/Coffee | Coffee säljs via leveranslåda. Vinägerns Artisan-bonus är inte separat bekräftad på varusidan |
-| Direktförsäljning betalar samma dag, leveranslåda nästa morgon | https://stardewvalleywiki.com/Shipping | Hämtning samma dag som produkten är klar |
+| Artisan +40 %, Coffee undantas | https://stardewvalleywiki.com/Artisan_Goods, https://stardewvalleywiki.com/Coffee | Coffee säljs via leveranslåda |
+| Direktförsäljning betalar samma dag, leveranslåda nästa morgon | https://stardewvalleywiki.com/Shipping | Hämtning samma dag som produkten är klar, eller nästa morgon om den blir klar från 02:00 |
 | Potatis 80 g, Pickles 210 g, Juice 180 g | https://stardewvalleywiki.com/Potato, https://stardewvalleywiki.com/Vegetables | Normal kvalitet utan yrke |
 | Gödsel påverkar odling, inte maskin | fas 2-källor | Samma recept och tid oavsett gödsel |
-| Arbetstid per sats | — | 10 spelminuter per sats är ett kalkylantagande, inte ett wiki-värde |
+| Omladdning | — | Sker direkt när produkten kan hämtas. Ingen extra arbetstid |
 
 ## Fas 3–4 · integration
 
 Ledger i `web/ledger.js` är den enda kassan. `web/artisan.js` exporterar händelser och har ingen egen saldomotor. Rå försäljning och förädlad produkt använder samma betalningsregler: direktförsäljning samma dag, leveranslåda nästa morgon. Förädlingsintäkt får finansiera nya köp först när betalningen är mottagen. Varje skördad enhet säljs rå eller går till maskin, inte båda.
 
-Maskinkapacitet, kontrollerad 2026-12-29 mot samma 1.6-recept: Preserves Jar tar 4000 spelminuter. Inläggning 06:00 ger färdig produkt två dagar senare. En maskin är upptagen tills jobbet är klart och kan inte starta ett överlappande jobb. Kön delas mellan skördar och fortsätter efter dag 28. Ofärdigt lager vid periodens slut redovisas separat från betald intäkt. Med en jar som startar dag 7 hinner 10 potatisprodukter bli klara till dag 28.
+Maskinkapacitet, kontrollerad 2026-12-29 mot samma 1.6-recept: Preserves Jar tar 4000 spelminuter. Inläggning 06:00 ger färdig produkt två dagar senare. En maskin är upptagen tills jobbet är klart och kan inte starta ett överlappande jobb. Kön delas mellan skördar och fortsätter efter dag 28. Ofärdigt lager vid periodens slut redovisas separat från betald intäkt. Med en jar som startar dag 7 hinner 8 potatisprodukter bli klara till dag 28 (rättat 2026-12-30).
 
 Ledger använder `firstPlantDay`, `canAcquireSeeds`, `eggPurchaseMissed` och `planCyclePlanting` i `web/economy.js`. Begränsat gratis lager förbrukas en gång. Efter vår dag 13 utan ägda jordgubbsfrön antas inget festival köp. Okänd anskaffningskostnad blir inte tyst gratis.
 
@@ -136,6 +136,25 @@ Spelversion 1.6. Regeln ligger i `createFertilizedSoil` i `web/economy.js` och a
 | Gödsel med okänd kostnad | PLAN.md fas 1 | Registreras en gång per ruta. Planens kostnad förblir okänd |
 
 Garanterat utfall: bas-skörd och kända butikspriser när varan faktiskt kan köpas. Uppskattat eller okänt: Hyper Speed-Gro utan lager, Traveling Cart, slumpmässig extra skörd.
+
+## Maskintid och kalkylfel · verifierat 2026-12-30
+
+Spelversion 1.6.
+
+| Regel | Källa | Antagande |
+|---|---|---|
+| Ett dygn är 1 600 maskinminuter: 1 200 mellan 06:00 och 02:00 och 400 på natten | https://stardewvalleywiki.com/Day_Cycle | Dagens första sats läggs i 06:00. Spelaren är vaken till 02:00 och laddar om direkt. Det ger ett bästa fall |
+| Spelaren svimmar 02:00 | https://stardewvalleywiki.com/Day_Cycle | En sats som blir klar 02:00–06:00 hämtas 06:00 nästa dag. Keg ger därför 9 Coffee samma dag och 10 per dygn |
+| Preserves Jar 4 000 min, Coffee 120 min | https://stardewvalleywiki.com/Preserves_Jar, https://stardewvalleywiki.com/Keg | Maskindagar = processtid / 1 600 |
+| Dehydrator är klar nästa morgon | https://stardewvalleywiki.com/Dehydrator | En sats per dygn. Dried Fruit-sidans 1 750 min används inte |
+| Cask lagrar i hela dagar | https://stardewvalleywiki.com/Cask | Lagringen börjar när produkten hämtas ur Keg. Samma maskinplats är upptagen hela kedjan |
+| Cactus Seeds växer bara i växthus, i kruka inomhus eller på Ginger Island | https://stardewvalleywiki.com/Cactus_Seeds, https://stardewvalleywiki.com/Crops | Krukor stöds inte |
+| Sweet Gem Berry får ingen Tiller-bonus och kan inte förädlas | https://stardewvalleywiki.com/Sweet_Gem_Berry | Säljs rå oavsett vald maskin |
+| Egg Festival hålls vår dag 13 | https://stardewvalleywiki.com/Egg_Festival | Köp antas bara i planer som startar på våren senast dag 13. Planer väntar inte in nästa års festival |
+| Artisan +40 %, avrundat nedåt: Potato Juice 252 g, Dried Starfruit 7 910 g | https://stardewvalleywiki.com/Potato, https://stardewvalleywiki.com/Starfruit | Räknas som floor(pris × 14 / 10). Lagrad produkt avrundas först för kvalitet |
+| 1 Unmilled Rice i Keg → 1 Juice, 6 000 min, 67 g (93 g med Artisan) | https://stardewvalleywiki.com/Unmilled_Rice, https://stardewvalleywiki.com/Keg, https://stardewvalleywiki.com/Vinegar | Vinegar kräver malen Rice. Mill stöds inte |
+| Ofärdig förädling vid periodens slut | Kalkylregel i `web/ledger.js` | Räknas i råvaror, så en ofärdig sats Dried Fruit eller Coffee är 5 |
+| Perioder över 400 dagar | Kalkylgräns i `web/ledger.js` | Avvisas. Betalningar efter periodens slut redovisas ändå |
 
 ## Speldata
 

@@ -248,7 +248,7 @@
   };
 
   const noQuality = new Set(['Fiber', 'Tea Leaves', 'Qi Fruit', 'Mixed Seeds']);
-  const noTiller = new Set(['Coffee Bean', 'Fiber', 'Mixed Seeds', 'Spring Seeds', 'Summer Seeds', 'Fall Seeds', 'Winter Seeds']);
+  const noTiller = new Set(['Coffee Bean', 'Sweet Gem Berry', 'Fiber', 'Mixed Seeds', 'Spring Seeds', 'Summer Seeds', 'Fall Seeds', 'Winter Seeds']);
   const wildSeeds = new Set(['Spring Seeds', 'Summer Seeds', 'Fall Seeds', 'Winter Seeds']);
   const multiYield = new Set(['Blueberry', 'Cranberry', 'Coffee Bean', 'Potato']);
 
@@ -316,8 +316,15 @@
     return 0;
   }
 
-  function eggShopOpen(day) {
-    return day <= STRAWBERRY_EGG_DAY;
+  // The Egg Festival is held on spring day 13 only.
+  function eggShopOpen(day, group) {
+    return (!group || group === 'S') && day <= STRAWBERRY_EGG_DAY;
+  }
+
+  function eggMissedReason(group) {
+    return !group || group === 'S'
+      ? 'Inga jordgubbsfrön. Egg Festival var dag 13.'
+      : 'Inga jordgubbsfrön. Egg Festival hålls bara vår dag 13.';
   }
 
   function scenarioYear(opts) {
@@ -364,8 +371,10 @@
         notes.push(crop.name + ' säljs hos den butiken från år 2.');
         continue;
       }
-      if (shop === 'egg' && crop.name === 'Strawberry' && !eggShopOpen(day) && !ownedSeeds) {
-        notes.push('Egg Festival (dag 13) har passerat. Inget fler köp den säsongen.');
+      if (shop === 'egg' && crop.name === 'Strawberry' && !eggShopOpen(day, opts.group) && !ownedSeeds) {
+        notes.push(opts.group && opts.group !== 'S'
+          ? 'Egg Festival hålls bara vår dag 13.'
+          : 'Egg Festival (dag 13) har passerat. Inget fler köp den säsongen.');
         continue;
       }
       if (!best || price < best.seed) best = {costKind: 'purchase', seed: price, shop, offerNote: '', limitations: notes};
@@ -393,7 +402,7 @@
     const day = opts.day == null ? 1 : opts.day;
     const owned = remainingOwned != null ? remainingOwned : ownedSeedCount(crop, opts);
     const eggOnly = opts.source === 'egg' || (Array.isArray(opts.shops) && opts.shops.length === 1 && opts.shops[0] === 'egg');
-    return crop.name === 'Strawberry' && owned <= 0 && eggOnly && !eggShopOpen(day);
+    return crop.name === 'Strawberry' && owned <= 0 && eggOnly && !eggShopOpen(day, opts.group);
   }
 
   function firstPlantDay(crop, opts) {
@@ -409,7 +418,7 @@
     const remaining = remainingOwned == null ? ownedSeedCount(crop, opts) : remainingOwned;
     if (remaining > 0) return {ok: true, reason: null};
     if (eggPurchaseMissed(crop, opts, remaining)) {
-      return {ok: false, reason: 'Inga jordgubbsfrön. Egg Festival var dag 13.'};
+      return {ok: false, reason: eggMissedReason(opts.group)};
     }
     if (year2GoldPurchaseBlocked(crop, opts, remaining)) {
       return {ok: false, reason: crop.name + ' säljs hos Pierre från år 2.'};
@@ -419,7 +428,7 @@
     const startedWithStock = ownedSeedCount(crop, {...opts, remainingOwned: undefined}) > 0;
     if (startedWithStock || (opts.source || 'all') === 'reward' || crop.name === 'Strawberry') {
       return {ok: false, reason: crop.name === 'Strawberry'
-        ? 'Inga jordgubbsfrön. Egg Festival var dag 13.'
+        ? eggMissedReason(opts.group)
         : 'Frölagret är slut och ingen giltig frökälla finns.'};
     }
     if (offer.costKind === 'unknown') return {ok: true, reason: null};
@@ -517,7 +526,8 @@
 
   function survivesFarmDay(crop, group, calendarDay) {
     const season = seasonOnDay(group, calendarDay);
-    if (crop.name === 'Fiber' || crop.name === 'Qi Fruit' || crop.name === 'Cactus Fruit') {
+    if (crop.name === 'Cactus Fruit') return false;
+    if (crop.name === 'Fiber' || crop.name === 'Qi Fruit') {
       return crop.seasons.includes(season) || season === 'W';
     }
     return crop.seasons.includes(season);
@@ -567,10 +577,17 @@
       return true;
     }
     if (crop.name === 'Tea Leaves') return crop.seasons.includes(group);
-    if (crop.name === 'Fiber' || crop.name === 'Qi Fruit' || crop.name === 'Cactus Fruit') {
+    if (crop.name === 'Cactus Fruit') return false;
+    if (crop.name === 'Fiber' || crop.name === 'Qi Fruit') {
       return crop.seasons.includes(group) || group === 'W';
     }
     return crop.seasons.includes(group);
+  }
+
+  function cannotGrowReason(crop) {
+    return crop.name === 'Cactus Fruit'
+      ? 'Cactus Fruit växer bara i växthus eller på Ginger Island.'
+      : 'Grödan växer inte under vald säsong på gården.';
   }
 
   function speedIncrease(opts) {
@@ -858,7 +875,7 @@
     const quality = opts.quality == null ? 0 : opts.quality;
     const outcome = opts.outcome || 'base';
     const location = opts.location || 'farm';
-    const offer = selectSeedOffer(crop, {...opts, day});
+    const offer = selectSeedOffer(crop, {...opts, day, group});
     const ownedSeeds = ownedSeedCount(crop, opts);
   const deferEggPurchase = crop.name === 'Strawberry' && offer.shop === 'egg' && offer.costKind === 'purchase' && !ownedSeeds && day < STRAWBERRY_EGG_DAY;
     const plantDay = deferEggPurchase ? STRAWBERRY_EGG_DAY : day;
@@ -868,7 +885,7 @@
     const seedUnit = offer.costKind === 'purchase' ? offer.seed : offer.costKind === 'free' ? 0 : null;
     const unitCost = seedUnit == null || fertUnit == null ? null : seedUnit + fertUnit;
     const planned = harvestOffsets(crop, group, plantDay, period, {...opts, location, day: plantDay, startDay: day, growthDays});
-    const missedEgg = eggPurchaseMissed(crop, {...opts, day}, ownedSeeds);
+    const missedEgg = eggPurchaseMissed(crop, {...opts, day, group}, ownedSeeds);
     const acquire = canAcquireSeeds(crop, {...opts, day, group}, ownedSeeds);
     const plantingViable = planned.length > 0 && canGrowHere(crop, group, location) && crop.growth && crop.name !== 'Mixed Seeds' && !missedEgg && acquire.ok;
     const useBudget = opts.capital != null || opts.maxTiles != null || opts.desired != null;
@@ -975,9 +992,9 @@
     const daily = cash == null ? null : cash / horizon;
     let skipReason = null;
     if (!crop.growth || crop.name === 'Mixed Seeds') skipReason = 'Ingen definierad skörd för den här grödan.';
-    else if (!canGrowHere(crop, group, location)) skipReason = 'Grödan växer inte under vald säsong på gården.';
+    else if (!canGrowHere(crop, group, location)) skipReason = cannotGrowReason(crop);
     else if (!plantingViable) skipReason = missedEgg
-      ? 'Inga jordgubbsfrön. Egg Festival var dag 13.'
+      ? eggMissedReason(group)
       : (!acquire.ok && acquire.reason)
         ? acquire.reason
         : 'Hinner inte skördas före periodens slut.';
@@ -1017,8 +1034,8 @@
     GAME_VERSION, CHECKED_ON, crops, sourceDefs, sourceMap, sourceNotes, seedWiki,
     cropByName, selectSeedOffer, harvestOffsets, calculate, purchaseShops, ownedSeedCount,
     allocatePlants, fertilizerDefs, fertilizerOffer, defaultProfile, normalizeProfile,
-    boostedGrowthDays, lastSeasonDay, reportEndDay, canGrowHere, yieldPerHarvest, unitRevenue,
-    eggShopOpen, eggPurchaseMissed, firstPlantDay, canAcquireSeeds, planCyclePlanting,
+    boostedGrowthDays, lastSeasonDay, reportEndDay, canGrowHere, cannotGrowReason, yieldPerHarvest, unitRevenue,
+    eggShopOpen, eggPurchaseMissed, eggMissedReason, firstPlantDay, canAcquireSeeds, planCyclePlanting,
     year2ShopSeedLocked, createFertilizedSoil, fertilizerUnitCost, laterFertilizerNote
   };
 });

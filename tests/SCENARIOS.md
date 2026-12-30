@@ -1,6 +1,6 @@
 # Acceptansfall
 
-T1–T4 körs med `node --test tests/economy.test.js`. T5–T6 körs med `node --test tests/ledger.test.js`. T7–T8 körs med `node --test tests/artisan.test.js`. Integration av förädling mot ledger körs med `node --test tests/integrate.test.js`. Granskningsrättelser för maskinkö, gratis lager och jordgubbar körs med `node --test tests/review-fixes.test.js`. Säsongsgräns med och utan 56 dagars horisont körs med `node --test tests/season-boundary.test.js`. Gödsel- och årsspärrar körs med `node --test tests/availability.test.js`. Hela sviten: `node --test`. Använd normal kvalitet, inga bonusar och inga extra produkter om inget annat anges.
+T1–T4 körs med `node --test tests/economy.test.js`. T5–T6 körs med `node --test tests/ledger.test.js`. T7–T8 körs med `node --test tests/artisan.test.js`. Integration av förädling mot ledger körs med `node --test tests/integrate.test.js`. Granskningsrättelser för maskinkö, gratis lager och jordgubbar körs med `node --test tests/review-fixes.test.js`. Säsongsgräns med och utan 56 dagars horisont körs med `node --test tests/season-boundary.test.js`. Gödsel- och årsspärrar körs med `node --test tests/availability.test.js`. Maskintid och kalkylfel i ärende 9 körs med `node --test tests/issue9.test.js`. Hela sviten: `node --test`. Använd normal kvalitet, inga bonusar och inga extra produkter om inget annat anges.
 
 | ID | Indata | Förväntat |
 |---|---|---|
@@ -18,8 +18,8 @@ T1–T4 körs med `node --test tests/economy.test.js`. T5–T6 körs med `node -
 | T7 | 20 skördade potatisar, 25 %, 40 %, 60 % eller antal 5, 8, 12 | Förädla 5, 8, 12 och sälj 15, 12, 8 råa. 0 % ger exakt råscenariot. 100 % ger ingen direkt råintäkt. |
 | T8 | Syntetiskt recept 1:1, 5 enheter, 2 maskiner, 2 dygn per sats, omedelbar omladdning och betalning | Färdiga efter 2, 4, 6 dygn i grupper 2, 2, 1. Vid dag 4 återstår en. Vid råpris 80 och produktpris 200 blir merintäkten efter 6 dygn 600 g. |
 
-| Q1 | Potato, vår dag 1, säsong, 15 plantor, 5 000 g, Pierre, 100 % förädling, 1 Preserves Jar, direktförsäljning | 60 skördade. En maskin som startar dag 7 hinner 10 produkter till dag 28, 2 100 g inom perioden, 50 ofärdiga. Inga överlappande jobb. |
-| Q2 | Samma som Q1 med 2 respektive 5 maskiner | 20 respektive 50 produkter klara till dag 28. Ingen maskin har överlappande jobb. |
+| Q1 | Potato, vår dag 1, säsong, 15 plantor, 5 000 g, Pierre, 100 % förädling, 1 Preserves Jar, direktförsäljning | 60 skördade. En maskin som startar dag 7 hinner 8 produkter till dag 28, 1 680 g inom perioden, 52 ofärdiga. Netto −1 320 g, 10 920 g senare, slutvinst 9 600 g. Inga överlappande jobb. |
+| Q2 | Samma som Q1 med 2 respektive 5 maskiner | 16 respektive 40 produkter klara till dag 28. Ingen maskin har överlappande jobb. |
 | L1 | Parsnip reward, 15 önskade, 5 000 g | 15 gratisfrön förbrukas en gång, 1 skörd, 15 produkter, 525 g. |
 | L2 | Parsnip reward, 10 respektive 20 önskade | 10 önskade: två cykler, 15 produkter, 525 g. 20 önskade: 15 plantor, 1 skörd, 525 g. |
 | S1 | Jordgubbe vår dag 14, Egg Festival, 15 önskade, inget lager | Inget köp, ingen plantering, ingen skörd, ingen intäkt. Köp dag 13 och eget lager fungerar fortfarande. |
@@ -36,5 +36,13 @@ T1–T4 körs med `node --test tests/economy.test.js`. T5–T6 körs med `node -
 | A7 | 1 Parsnip vår dag 15, 120 g, Speed-Gro | 35 g från skörden räcker till omsådd på den gödslade rutan. Fyra skördar, kostnad 180 g. |
 | A8 | 10 Wheat sommar dag 25, 1 100 g, Speed-Gro, skörden i kegs | Rutorna är tomma vid säsongsbytet. Utomhus köps gödsel igen dag 29, i växthuset inte. Wheat som står kvar över bytet behåller gödseln. |
 | A9 | Samma gödselscenarier i `Economy.calculate` och `Ledger.planScenario` | Samma skördedagar, gödselkostnad, kostnad, netto och text, även för Speed-Gro köpt efter dag 15. |
+| M1 | 400 Coffee Bean dag 11, en Keg | 9 Coffee klara dag 11. Den tionde blir klar 02:00 och hämtas dag 12. |
+| M2 | Cactus Fruit på Farm, i Greenhouse och på Ginger Island | Ingen skörd på Farm. Sex skördar och 450 g på de andra platserna. |
+| M3 | Sweet Gem Berry med Tiller eller vald maskin | 3 000 g per bär, sålt rått. |
+| M4 | Strawberry i Greenhouse utanför våren | Inget köp. Eget lager planteras dag 1. |
+| M5 | Artisan: Potato Juice och Dried Starfruit | 252 g och 7 910 g. |
+| M6 | Horisont 400 respektive 401 dagar | 400 räknas klart. 401 avvisas med förklaring. |
+| M7 | 1 Unmilled Rice år 2, skörd dag 9, en Keg | 1 Juice dag 13 för 67 g, 93 g med Artisan. |
+| M8 | 5 Starfruit, sommar dag 1, 10 000 g, en Dehydrator | 5 ofärdiga råvaror dag 14, 0 dag 15 och netto 3 650 g. |
 
 Kontrollera även att varje skördad enhet redovisas exakt en gång, att kassan aldrig finansierar köp med framtida intäkter och att slutsaldo = startkapital + inbetalningar − utbetalningar. Sannolikhetsvägda enheter får inte planteras eller bearbetas som fysiska bråkdelar.

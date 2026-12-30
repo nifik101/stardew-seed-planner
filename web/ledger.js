@@ -25,6 +25,8 @@
     return 0;
   }
 
+  const MAX_PERIOD_DAYS = 400;
+
   function isUnknownFertilizer(event) {
     return event.eventType === 'fertilize' && event.amount == null;
   }
@@ -264,6 +266,7 @@
     const pendingArtisan = [];
     const machinePool = Artisan ? Artisan.createMachinePool(artisanMachines) : null;
     let assignedProcessed = 0;
+    let machineDays = 0;
 
     function spendable() {
       if (unlimited) return Infinity;
@@ -332,6 +335,7 @@
       });
       if (!result.processedUnits) return false;
       assignedProcessed += result.processedUnits;
+      machineDays += result.machineDays;
       const idMap = {};
       result.events.forEach((src, index) => {
         seq += 1;
@@ -539,12 +543,14 @@
       source: 'profile', destination: 'wallet', dependencies: []
     });
 
-    if (!crop.growth || crop.name === 'Mixed Seeds') {
+    if (periodEnd - startDay + 1 > MAX_PERIOD_DAYS) {
+      skipReason = 'Perioden är för lång. Kalkylen stöder högst ' + MAX_PERIOD_DAYS + ' dagar.';
+    } else if (!crop.growth || crop.name === 'Mixed Seeds') {
       skipReason = 'Ingen definierad skörd för den här grödan.';
     } else if (!Economy.canGrowHere(crop, group, location)) {
-      skipReason = 'Grödan växer inte under vald säsong på gården.';
+      skipReason = Economy.cannotGrowReason(crop);
     } else if (Economy.eggPurchaseMissed(crop, {...opts, day: startDay, group}, remainingGift)) {
-      skipReason = 'Inga jordgubbsfrön. Egg Festival var dag 13.';
+      skipReason = Economy.eggMissedReason(group);
     } else if (!Economy.canAcquireSeeds(crop, {...opts, day: startDay, group}, remainingGift).ok) {
       skipReason = Economy.canAcquireSeeds(crop, {...opts, day: startDay, group}, remainingGift).reason;
     } else if (!Economy.harvestOffsets(crop, group, firstPlantDay, period, {...opts, location, day: firstPlantDay, startDay, growthDays: growthDaysOn(firstPlantDay), group}).length) {
@@ -553,7 +559,7 @@
 
     let day = startDay;
     let guard = 0;
-    while ((day <= loopEnd || pendingPayments.length || pendingArtisan.length) && guard < 400) {
+    while ((day <= loopEnd || pendingPayments.length || pendingArtisan.length) && guard < MAX_PERIOD_DAYS) {
       guard += 1;
       collectDuePayments(day);
       flushArtisan(day);
@@ -615,9 +621,11 @@
     }
     const moneyLeft = startingCapital == null || firstCycleCost == null ? null : startingCapital - firstCycleCost;
     const unknownCost = events.some((e) => e.amount == null);
+    // Count ingredients on both sides: five fruit give one Dried Fruit.
+    const inputByStart = new Map(events.filter((e) => e.eventType === 'processStart').map((e) => [e.id, e.quantity]));
     const finishedProcessed = events
       .filter((e) => e.eventType === 'processFinish' && e.day <= periodEnd)
-      .reduce((sum, e) => sum + e.quantity, 0);
+      .reduce((sum, e) => sum + (inputByStart.get(e.dependencies[0]) || 0), 0);
     const unfinishedProcessed = Math.max(0, assignedProcessed - finishedProcessed);
     const revenue = harvests ? totals.inflows : null;
     const cost = !harvests || unknownCost ? null : totals.outflows;
@@ -660,7 +668,7 @@
       paybackDay, workDays: work.workDays, actionCount: work.actionCount,
       cashShortfall, series: views.graph, calendar: views.calendar, views,
       plantDays: plantDayList, normalUnits: units, goldUnits: 0,
-      unfinishedProcessed, assignedProcessed
+      unfinishedProcessed, assignedProcessed, machineDays
     };
   }
 
