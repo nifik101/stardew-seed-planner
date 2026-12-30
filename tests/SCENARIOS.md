@@ -31,7 +31,10 @@ T1–T4 körs med `node --test tests/economy.test.js`. T5–T6 körs med `node -
 | A2 | Samma scenario med Speed-Gro utan eget lager | Första skörden dag 5. Ingen Speed-Gro-kostnad före vår 15. Ägt lager ger 3 dagar och skörd dag 4. |
 | A3 | Parsnip med Hyper Speed-Gro utan eget lager | Växt 2 dagar. Kostnad, kassa och slutsaldo är okända, inte 0 g. Eget lager ger kostnad 0 g. |
 | A4 | Garlic, Unmilled Rice, Red Cabbage och Artichoke år 1, standardköp | Inget köp, ingen skörd. År 2 kan Pierre sälja till 40/40/100/30 g. Blueberry år 1 påverkas inte. |
-| A5 | Speed-Gro vår dag 14 år 1, och 10 Parsnip från vår dag 1 med 10 000 g | Dag 14: inget köp, 4 dagars växt. Från dag 1: köp för 1 000 g dag 17, 20 och 23, och texten anger köpet. |
+| A5 | Speed-Gro vår dag 14 år 1, och 10 Parsnip från vår dag 1 med 10 000 g | Dag 14: inget köp, 4 dagars växt. Från dag 1: ett enda köp för 1 000 g dag 17, sju skördar, kostnad 2 400 g, netto +50 g. Texten anger köpet. |
 | A6 | C2-exemplet med Hyper Speed-Gro eller Deluxe Fertilizer utan lager | Frököp dag 1 och nästa sådd kostar 500 och 860 g. Utan återinvestering en sådd. Första köp, kvar, återbetalning, saldokurva och extra nettovinst är okända. |
+| A7 | 1 Parsnip vår dag 15, 120 g, Speed-Gro | 35 g från skörden räcker till omsådd på den gödslade rutan. Fyra skördar, kostnad 180 g. |
+| A8 | 10 Wheat sommar dag 25, 1 100 g, Speed-Gro, skörden i kegs | Rutorna är tomma vid säsongsbytet. Utomhus köps gödsel igen dag 29, i växthuset inte. Wheat som står kvar över bytet behåller gödseln. |
+| A9 | Samma gödselscenarier i `Economy.calculate` och `Ledger.planScenario` | Samma skördedagar, gödselkostnad, kostnad, netto och text, även för Speed-Gro köpt efter dag 15. |
 
 Kontrollera även att varje skördad enhet redovisas exakt en gång, att kassan aldrig finansierar köp med framtida intäkter och att slutsaldo = startkapital + inbetalningar − utbetalningar. Sannolikhetsvägda enheter får inte planteras eller bearbetas som fysiska bråkdelar.

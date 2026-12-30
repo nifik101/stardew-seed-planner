@@ -11,8 +11,9 @@ Rättad efter reproduktion mot `main` 233f482. Ledger tillämpade Speed-Gro äve
 - Hyper Speed-Gro utan lager ger okänd kostnad, inte 0 g. Receptet kostar 30 Qi Gems; det räknas inte om till guld.
 - År 1 spärrar Pierre- och Night Market-köp av Garlic, Red Cabbage, Artichoke och Rice Shoot. År 2 fungerar köpen. Blueberry år 1 är oförändrad.
 - Efter granskning av PR #8 dras kända frökostnader från kassan även när gödselkostnaden är okänd (Hyper Speed-Gro och Deluxe Fertilizer). Första köpet, pengar kvar, första återbetalningsdag, saldokurva och extra nettovinst vid förädling visas då som okända. Texten vid Speed-Gro anger när en plan från vår dag 1 köper gödseln senare. Hjälptexten i Crops beskriver år 2-spärren.
-- **Status 2026-12-30** · `node --test tests/availability.test.js`: 35 tester, 0 fel. Hela sviten `node --test`: 160 tester, 0 fel. Sites är oförändrad.
-- **Kvar** · Oasis-bussen och Deluxe Speed-Gro år 1, Traveling Cart för år 2-frön och gödsel som köps om vid varje sådd hanteras separat.
+- Gödsel köps en gång per ruta och ligger kvar resten av säsongen, med samma växtbonus vid omsådd. Budgeten reserverar bara gödselpengar för rutor utan gödsel. Utomhus försvinner gödseln vid säsongsbyte, utom under en gröda som står i jorden och överlever in i nästa säsong. I växthuset och på Ginger Island ligger den kvar. `Economy.calculate` och `Ledger.planScenario` delar regeln, även för Speed-Gro som köps efter dag 15. 10 Parsnip från vår dag 1 år 1 med Speed-Gro: ett köp för 1 000 g dag 17, sju skördar, kostnad 2 400 g och netto +50 g (tidigare 4 400 g och −1 950 g).
+- **Status 2026-12-30** · `node --test tests/availability.test.js`: 54 tester, 0 fel. Hela sviten `node --test`: 179 tester, 0 fel. Sites är oförändrad.
+- **Kvar** · Oasis-bussen, Deluxe Speed-Gro år 1 och Traveling Cart för år 2-frön hanteras separat. `Economy.calculate` prövar bara första sådden mot kapitalet; senare sådd förutsätter att pengarna räcker.
 
 ## Säsongsgräns vid valfri kalkylperiod
 

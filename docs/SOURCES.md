@@ -123,6 +123,18 @@ Spelversion 1.6. Kontrolldatum 2026-12-29. Rättelserna ligger i `web/economy.js
 | Garlic, Red Cabbage, Artichoke och Rice Shoot säljs hos Pierre från år 2 | https://stardewvalleywiki.com/Garlic_Seeds, https://stardewvalleywiki.com/Rice_Shoot, https://stardewvalleywiki.com/Red_Cabbage_Seeds, https://stardewvalleywiki.com/Artichoke_Seeds, https://stardewvalleywiki.com/Pierre%27s_General_Store | Standardköp och Pierre/Night Market spärras år 1. Night Market följer samma årsspärr. Traveling Cart, dropp, fiske och Mixed Seeds är fortfarande inte garanterade guldköp |
 | Year 2-frön kan finnas utanför butik redan år 1 | samma frösidor | Inte modellerat som lager. Befintligt frölager i UI gäller fortfarande Parsnip-gåva och jordgubbar |
 
+### Gödsel som ligger kvar · verifierat 2026-12-30
+
+Spelversion 1.6. Regeln ligger i `createFertilizedSoil` i `web/economy.js` och används av båda motorerna.
+
+| Regel | Källa | Antagande |
+|---|---|---|
+| Gödsel ligger kvar i jorden hela säsongen | https://stardewvalleywiki.com/Fertilizer | Omsådd använder redan gödslade rutor först. Ny gödsel köps bara för rutor utan gödsel. Jorden antas förbli upplöjd under säsongen |
+| Gödsel försvinner normalt vid säsongsbyte utomhus | https://stardewvalleywiki.com/Fertilizer, https://stardewvalleywiki.com/Seasons | Rutor som är tomma när säsongen byts behöver ny gödsel |
+| Gödsel under en flersäsongsgröda som överlever säsongsbytet ligger kvar | https://stardewvalleywiki.com/Fertilizer, https://stardewvalleywiki.com/Fiber_Seeds | Gäller varje gröda som motorn låter överleva bytet och som står i jorden då, alltså skördas dag 1 i nya säsongen eller senare. Fertilizer-sidan nämner Ancient Fruit, Coffee Bean, Corn, Sunflower och Wheat. Fiber Seeds-sidan bekräftar Fiber. Qi Fruit följer samma regel utan egen bekräftelse |
+| Gödsel i växthuset och på Ginger Island ligger kvar tills jorden hackas upp | https://stardewvalleywiki.com/Greenhouse, https://stardewvalleywiki.com/Deluxe_Retaining_Soil | Gödseln ligger kvar hela planen. Att vilda frön kan lämna jorden oupplöjd modelleras inte |
+| Gödsel med okänd kostnad | PLAN.md fas 1 | Registreras en gång per ruta. Planens kostnad förblir okänd |
+
 Garanterat utfall: bas-skörd och kända butikspriser när varan faktiskt kan köpas. Uppskattat eller okänt: Hyper Speed-Gro utan lager, Traveling Cart, slumpmässig extra skörd.
 
 ## Speldata
