@@ -16,13 +16,95 @@
 |---|---|
 | Oberoende UX-granskning | Beslutad, #12, först efter Jonas test; inga kodändringar. |
 | Layout och informationsstruktur | Öppet beslut efter granskning. Äldre designförslag i DESIGN är historiska; C2:s funktioner ska bevaras. |
-| Lokalt sparade namngivna scenarier och jämförelse av två alternativ | Framtida förslag i #12. Inte MVP. |
-| Blandade grödor med delad mark, kassa och maskiner; optimering av en hel gård | Framtida förslag i #12 och ursprunglig plan; bedöm först när enskilda alternativ fungerar väl. |
+| Gemensam spelarprofil, lokalt sparade namngivna scenarier och jämförelse sida vid sida | Framtida förslag i #12. Se fördjupningen nedan. Inte MVP. |
+| Farm Optimizer – blandade grödor med delad mark, kassa och maskiner, antal och planteringsdatum | Framtida förslag i #12 och ursprunglig plan; #11 är klar men praktiskt test och fungerande enskilda scenarier krävs före nytt beslut. |
+| Arbetsinsats som jämförelseparameter | Delvis genomfört i #11 (arbetsdagar, tillfällen/enheter och maskinåtgärder). Direkt jämförelse av faktiska åtgärder och vinst per arbetsmoment återstår som förslag. |
+| Resursanpassade nyckeltal och rekommendationer | Delvis genomfört i #11 (periodnetto som standardmål och faktisk begränsning i detaljvyn). Automatisk koppling från begränsande resurs till relevant nyckeltal är ett framtida förslag. |
 | Seed Maker och frölager över flera säsonger/år | Äldre planförslag, inte beslutat. |
 | Fullständigare spelregler (butiksdagar/öppettider, Oasis/Traveling Cart, bevattnat ris/taro, gradvis återplantering, maskinkostnad) | Kända avgränsningar; prioriteras bara om de påverkar verkliga odlingsbeslut. |
 | Bättre optimering (varierande andel/antal per skörd, fler förädlingsvägar, Cask-tid/lagringskvaliteter) | Kända avgränsningar i #11; inte en ny arbetsorder. |
 | Bevara funktioner från äldre vy vid eventuell C2-vidareutveckling | C2 sparar inte inställningar, använder rutor i stället för separat önskat antal och saknar separat Cash Flow per day-kolumn samt separata försäljningssätt för rått/förädlat. Bedöm om återinförande behövs utifrån användartestet. Äta använder kopia av äldre matdata; gemensam datakälla är ett möjligt senare förbättringsarbete. |
 | Flytta C2 till en ordinarie appväg / uppdatera publicerad version | AI-förslag efter användartest om det behövs; ingen deployment beslutad. |
+
+### Fördjupning av framtida förslag och tidigare prioritering
+
+Nedanstående är de sju utvecklingspunkter som återfördes till projektplanen 2027-01-01. De är dokumenterade för att kunna tas upp efter praktiskt användartest; tillägg i planen är **inte** ett godkännande att börja implementera.
+
+#### 1. Farm Optimizer
+
+Målet är att besvara **Vad ska jag plantera, hur mycket och när, utifrån mina faktiska resurser?** Ett scenario med t.ex. 10 000 g, 100 rutor, 10 Kegs och 5 Preserves Jars ska kunna jämföra kombinationer av grödor som delar samma kassa, mark och maskinpark. En grödas tidiga intäkter kan finansiera nästa investering, medan andra grödor håller maskinerna sysselsatta. Ta därför hänsyn till planteringsdatum, återinvestering, verkliga betalningsdagar och gemensam maskinkapacitet. Börja enkelt om förslaget godkänns; ingen avancerad matematisk gårdsoptimering före ett konkret behov.
+
+Tidigare beslut var att avvakta #11. #11 är nu klar, men MVP:s senare beslut om praktiskt säsongstest före nya funktioner gäller fortfarande. Farm Optimizer är ett framtida, separat uppdrag.
+
+#### 2. Arbetsinsats som jämförelseparameter
+
+#11 visar redan arbetsdagar, tillfällen och mängder för sådd, skörd och maskinhantering, men arbetsinsats är inte ett eget optimeringsmål. Förslag: gör det möjligt att jämföra den praktiska arbetsbördan mellan alternativa odlingsplaner, med utgångspunkt i befintliga händelser och antal faktiska åtgärder. Skilj planterade/skördade enheter och laddade/hämtade satser från distinkta arbetstillfällen; automatisk färdigställning är inte spelararbete.
+
+Exempel på avvägning: 40 000 g netto med 600 planteringar, 6 skördetillfällen och 300 maskinhanteringar jämfört med 38 000 g, 100 planteringar, 3 skördetillfällen och inga maskinhanteringar. Det andra kan vara mer praktiskt om spelaren vill prioritera gruvor eller fiske. Inga uppskattade arbetstimmar, rörelsesimuleringar eller avancerade poängsystem krävs. Enhetliga definitioner och direkt jämförelse prioriteras före eventuell egen optimeringsfunktion.
+
+#### 3. Begränsande resurser och nyckeltal
+
+**Beslutat och genomfört:** högst netto inom vald period är standardmålet. ROI och slutlig vinst är alternativa mål; detaljvyn redovisar faktisk begränsning (kapital, rutor, önskat antal, frölager, tid eller kö). ROI kan vara hög för en liten investering utan att ge mest pengar; det ska inte misstolkas som att högst ROI alltid är bäst.
+
+**Framtida förslag:** identifiera vilka resurser som faktiskt begränsar jämförelsen och framhäv relevant resurseffektivitetsmått utan att automatiskt byta standardmålet eller dölja absoluta belopp.
+
+| Begränsande resurs | Föreslaget kompletterande nyckeltal |
+|---|---|
+| Pengar | ROI (tillsammans med periodnetto och kassans utveckling) |
+| Odlingsrutor | Nettovinst per ruta |
+| Återstående dagar | Nettovinst per ruta och dag |
+| Maskiner | Merintäkt per maskindag |
+| Spelarens tid | Nettovinst per arbetsmoment |
+
+Bestäm vid eventuell implementation tydliga perioder och nämnare, och visa odefinierade mått vid noll eller okänd nämnare. Exempel: 500 g investerat och 2 000 g nettovinst ger 400 % ROI; 8 000 g och 12 000 g nettovinst ger 150 %. Vilket alternativ som är relevant beror på spelarens resurser och mål.
+
+#### 4. Gemensam spelarprofil och sparade scenarier
+
+Bygg vidare på den lokala profillagring som finns i den äldre vyn; C2 sparar ännu inte val vid omladdning. Förslaget är en gemensam spelarprofil samt lokalt sparade, namngivna alternativ med sina egna förutsättningar: år/säsong/datum, kassa, mark, maskinpark, gödsel, yrken, plats och övriga kalkylval. Jämför två scenarier sida vid sida med samma tydliga resultatdefinitioner (periodnetto, saldo, senare betalningar, ROI och arbetsinsats).
+
+Exempel: **Min gård – Year 1 Winter**, **Planering – Year 2 Spring**, **Om jag köper 20 Kegs**, **Om jag väljer Artisan**, **Om jag investerar i växthuset**. Ändringar i ett hypotetiskt alternativ ska inte skriva över spelarens grundprofil. Detta ska vara lokalt i första hand, utan konto, databasserver eller molnsynkronisering.
+
+#### 5. Arbetsmodell och ansvar
+
+Föreslagen/etablerad ansvarsfördelning för fortsatt arbete (arbetsmodell, inte ett nytt implementationsuppdrag):
+
+| Ansvar | Vem |
+|---|---|
+| Produktvision och prioriteringar | Jonas |
+| Projektledning och krav | ChatGPT/projektledande agent |
+| Implementation | Cursor |
+| Automatiska körningar av befintliga tester | GitHub Actions |
+| Oberoende logikgranskning | ChatGPT/projektledande agent |
+| Oberoende designgranskning | Claude eller annan agent |
+| Praktisk användarutvärdering | Jonas |
+
+Målet är att undvika onödiga granskningsomgångar och prioritera fel som påverkar köp, datum, rangordning eller saldo. Den permanenta regeln om bekräftade beräkningsfel finns **redan** i [AGENTS.md](../AGENTS.md): reproducera via användarens kalkylväg, härled förväntat värde från spelregel eller oberoende räkneexempel, lägg till regressionstest och kör befintlig testsvit. Den infördes i samband med #9; ingen ny ändring av regeln behövs.
+
+#### 6. Utanför nuvarande scope
+
+Följande ska inte påbörjas nu och är inte automatiskt godkända framtida uppdrag:
+
+- Användarkonton, databasserver eller molnsynkronisering.
+- Fullständig simulering av spelarens rörelsemönster.
+- Stöd för alla tänkbara moddar.
+- Avancerad matematisk gårdsoptimering.
+- Ytterligare designkoncept innan funktioner och praktiska användarbehov har utvärderats.
+
+#### 7. Prioritering och beslutspunkt
+
+| Uppgift från den tidigare prioriteringen | Aktuellt läge |
+|---|---|
+| 1. Korrigera faktiska beräkningsfel (#9) | Klart |
+| 2. Global förädling (#10) | Klart |
+| 3. Optimal förädling per gröda (#11) | Klart |
+| 4. Arbetsinsats och begränsande resurser | Delvis klart via #11; ytterligare jämförelser/nyckeltal är förslag |
+| 5. Sparade scenarier och jämförelser | Förslag |
+| 6. Praktiskt test under en spelsäsong | Nästa beslutade steg |
+| 7. Oberoende UX-granskning (#12) | Beslutad efter säsongstestet |
+| 8. Slutlig frontend och design | Planerad inriktning; invänta layoutbeslut |
+| 9. Farm Optimizer | Framtida förslag |
+
+**Gällande arbetsordning efter #11:** Praktiskt användartest före ny funktionsfas, därefter #12 och bedömning av vilka förslag som ger mest nytta. Den äldre numreringen ovan är bevarad för spårbarhet, inte en instruktion att genomföra punkt 4–5 före testet. Jonas beslutar vilka eventuella funktioner som därefter prioriteras och när slutlig frontend ska införas.
 
 Tidigare avvisat P01 (separata filter för säsongsöverlevnad och återväxt) är inte ett uppdrag. Befintligt periodval och säsongsregler bevaras.
 
