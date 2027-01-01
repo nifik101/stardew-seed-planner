@@ -1,6 +1,32 @@
 # Projektplan
 
-**Aktuellt** · Fas 1–4 är genomförda. C2 (Såfönstret, PR #7) är vald funktionsbas och arbetsordningen i [ärende 9](https://github.com/nifik101/stardew-seed-planner/issues/9) gäller. Maskintid och kalkylfel i #9 är rättade. Gemensamt förädlingsval i [#10](https://github.com/nifik101/stardew-seed-planner/issues/10) och bästa förädlingsval per gröda i [#11](https://github.com/nifik101/stardew-seed-planner/issues/11) är genomförda. Nästa steg är Jonas praktiska test inför en spelsäsong. Ingen ny funktionsfas påbörjas före det. Kontrollfall: 15 Potato, 5 000 g, vår dag 1, 100 % förädling, en Preserves Jar och direktbetalning ger −1 320 g under våren och 9 600 g i slutvinst.
+## Aktuellt
+
+**Status 2027-01-01:** Samtliga initierade implementationsetapper för MVP är genomförda på main. Fas 1–4 samt C2 (#7), #8 och #9–#11 (PR #13–#15) är mergade. Endast [#12](https://github.com/nifik101/stardew-seed-planner/issues/12) är öppet; det är medvetet uppskjutet till efter Jonas praktiska test. C2 (Såfönstret) är vald funktionsbas, inte ett slutligt layoutbeslut. GitHub är huvudkälla. Se [HANDOFF](HANDOFF.md) för startinstruktion och kodkarta.
+
+**Nästa beslutade steg:** Jonas provar faktisk säsongsplanering i C2: välj säsong/datum, egen kassa, rutor, frökällor, gödsel och verkligt maskinantal. Jämför rått, globalt förädlingsval och Bäst per gröda. Bedöm köp, antal, saldo på slutdagen, senare betalningar och arbetsinsats. Efter återkopplingen genomförs #12 utan kodändringar: oberoende UX-granskning på laptop och bred skärm, därefter layoutbeslut. Ingen ny funktionsfas före testet.
+
+**Oberoende kontroll 2027-01-01:** kodcommit [e4b7087](https://github.com/nifik101/stardew-seed-planner/commit/e4b70874e5c199f9e1bbd3ad64eb1ac86c4c039f), hämtad från GitHub. 40 textfiler matchade Git-blobbarnas SHA; `node --test` gav 265 godkända, 0 fel; JS-syntax kontrollerad. [GitHub Actions](https://github.com/nifik101/stardew-seed-planner/actions/runs/52795876575) grön för samma commit. Ingen ny testkod, ingen ny browser- eller spelregelverifiering. Cursor rapporterade desktopkontroller i #15. MVP är redo för praktiskt användartest, inte ett påstående om felfrihet.
+
+**Kontrollfall:** 15 Potato, 5 000 g, vår dag 1, 100 % förädling, en Preserves Jar och direktbetalning ger −1 320 g under våren och 9 600 g i slutvinst.
+
+## Framtida förslag – inte beslutad implementation
+
+| Förslag | Status / villkor |
+|---|---|
+| Oberoende UX-granskning | Beslutad, #12, först efter Jonas test; inga kodändringar. |
+| Layout och informationsstruktur | Öppet beslut efter granskning. Äldre designförslag i DESIGN är historiska; C2:s funktioner ska bevaras. |
+| Lokalt sparade namngivna scenarier och jämförelse av två alternativ | Framtida förslag i #12. Inte MVP. |
+| Blandade grödor med delad mark, kassa och maskiner; optimering av en hel gård | Framtida förslag i #12 och ursprunglig plan; bedöm först när enskilda alternativ fungerar väl. |
+| Seed Maker och frölager över flera säsonger/år | Äldre planförslag, inte beslutat. |
+| Fullständigare spelregler (butiksdagar/öppettider, Oasis/Traveling Cart, bevattnat ris/taro, gradvis återplantering, maskinkostnad) | Kända avgränsningar; prioriteras bara om de påverkar verkliga odlingsbeslut. |
+| Bättre optimering (varierande andel/antal per skörd, fler förädlingsvägar, Cask-tid/lagringskvaliteter) | Kända avgränsningar i #11; inte en ny arbetsorder. |
+| Bevara funktioner från äldre vy vid eventuell C2-vidareutveckling | C2 sparar inte inställningar, använder rutor i stället för separat önskat antal och saknar separat Cash Flow per day-kolumn samt separata försäljningssätt för rått/förädlat. Bedöm om återinförande behövs utifrån användartestet. Äta använder kopia av äldre matdata; gemensam datakälla är ett möjligt senare förbättringsarbete. |
+| Flytta C2 till en ordinarie appväg / uppdatera publicerad version | AI-förslag efter användartest om det behövs; ingen deployment beslutad. |
+
+Tidigare avvisat P01 (separata filter för säsongsöverlevnad och återväxt) är inte ett uppdrag. Befintligt periodval och säsongsregler bevaras.
+
+Nedan följer historiken och detaljer om genomförda faser. Äldre statusrader beskriver sin respektive tidpunkt, inte dagens status.
 
 ## Bäst per gröda · ärende 11
 

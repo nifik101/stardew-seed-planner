@@ -1,5 +1,7 @@
 # Fas 5 · Stardew Seed Planner
 
+> **Historiskt designunderlag.** Efter detta valdes C2 (Såfönstret, PR #7) som funktionsbas och #9–#11 slutfördes. Uppdraget om nya B-mockups nedan gäller inte längre. Slutlig layout är öppen; nästa steg är Jonas praktiska test och därefter [#12](https://github.com/nifik101/stardew-seed-planner/issues/12). Se [aktuellt i PLAN.md](PLAN.md#aktuellt).
+
 ## Beslutad riktning
 
 **B – Stardew Analytics med inslag från A och C.** Riktningen är vald. Layouten ska prövas i mockups. Huvudfrågan är vilken gröda spelaren har råd och tid att odla, när pengarna kommer och om förädling lönar sig.

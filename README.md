@@ -1,27 +1,30 @@
 # Stardew Seed Planner
 
-Vilken gröda ger bäst utfall den här säsongen med mina pengar, mina odlingsrutor och den arbetsinsats jag vill lägga?
+Vilken gröda ska jag odla med mina pengar, mina odlingsrutor och min tillgängliga maskinpark – och när får jag tillbaka pengarna?
 
-**Status** · Fas 1, fas 2, fas 3 och fas 4 är genomförda. Crops räknar med spelarens kapital, rutor, yrken, gödsel, odlingsplats och kassaflöde. Detaljvyn jämför förädling med samma skörd såld rå. Ledger i `web/ledger.js` är den enda kassan. Maskinkön delas mellan skördar. Utomhusodling stannar vid säsongsgränsen även när en längre horisont är vald. Food & Energy är oförändrad. GitHub är projektets huvudkälla. Sites uppdateras inte automatiskt.
+**Status 2027-01-01:** MVP:s initierade implementationsetapper är mergade: fas 1–4, C2 (Såfönstret) och ärenden #9–#11. Nästa steg är Jonas praktiska säsongstest, därefter UX-granskning enligt [#12](https://github.com/nifik101/stardew-seed-planner/issues/12). Ingen ny funktionsfas före testet. C2 är vald funktionsbas; slutlig layout är inte låst.
 
-## Starta lokalt
+## Starta aktuell version
+
+Från repots rot (ingen byggprocess):
 
 ```sh
-python3 -m http.server 8000 --bind 127.0.0.1 --directory web
+python3 -m http.server 8123 --bind 127.0.0.1
 ```
 
-Öppna [Crops](http://127.0.0.1:8000/) och [Food & Energy](http://127.0.0.1:8000/food.html). Ingen byggprocess. Externa bilder kan kräva nätverk.
+- **[Såfönstret (C2) – Odla och Äta](http://127.0.0.1:8123/mockups/claude-skills/)** – börja här.
+- [Äldre Crops-vy](http://127.0.0.1:8123/web/) och [Food & Energy](http://127.0.0.1:8123/web/food.html) finns kvar. De är inte den valda funktionsbasen för utveckling. Externa bilder kan kräva nätverk.
 
-## Tester
+GitHub är huvudkälla; den tidigare publicerade Sites-versionen uppdateras inte automatiskt.
+
+## För agenter
+
+1. [Överlämning](docs/HANDOFF.md) – aktuell status, kodkarta, avgränsning och arbetsordning.
+2. [Projektplan](docs/PLAN.md#aktuellt) – krav, verifiering och framtida förslag.
+3. [Arbetsregler](AGENTS.md), [spelregler och källor](docs/SOURCES.md) samt [befintliga kontrollfall](tests/SCENARIOS.md) vid behov.
 
 ```sh
 node --test
 ```
 
-## Börja här
-
-- [Överlämning och startprompt](docs/HANDOFF.md)
-- [Plan, krav och aktuell fas](docs/PLAN.md)
-- [Testfall](tests/SCENARIOS.md)
-- [Källor, kända fel och referenskod](docs/SOURCES.md)
-- [Arbetsregler för agenter](AGENTS.md)
+Senast oberoende omkört 2027-01-01 mot kodcommit `e4b7087`: 265 godkända, 0 fel. [GitHub Actions](https://github.com/nifik101/stardew-seed-planner/actions/runs/52795876575) var också grön för samma commit. Ny webbläsarkontroll utfördes inte vid den oberoende kontrollen.
